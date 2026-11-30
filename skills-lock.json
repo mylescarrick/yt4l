@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "void": {
+      "source": "voidzero-dev/void",
+      "sourceType": "github",
+      "skillPath": "packages/void/skills/void/SKILL.md",
+      "computedHash": "7269e1f24e5593613bddb2d80508857459ec538db1e3c02a0d31b4d876120ebb"
+    }
+  }
+}

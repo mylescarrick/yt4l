@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo 'Preparing YT4L orb toolchain (no login or deployment)'
+started=$SECONDS
+missing=()
+for package in ca-certificates curl unzip xz-utils shellcheck; do
+  if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
+    missing+=("$package")
+  fi
+done
+if ((${#missing[@]})); then
+  sudo apt-get update -qq
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+fi
+if ! command -v docker >/dev/null || ! command -v dockerd >/dev/null || ! docker buildx version >/dev/null 2>&1; then
+  sudo install -d -m 0755 /etc/apt/keyrings
+  sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+  sudo chmod a+r /etc/apt/keyrings/docker.asc
+  # shellcheck source=/dev/null
+  source /etc/os-release
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" |
+    sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+  sudo apt-get update -qq
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin
+fi
+
+temporary=$(mktemp -d)
+trap 'rm -rf "$temporary"' EXIT
+case "$(uname -m)" in
+  x86_64) arch=x64 ;;
+  aarch64) arch=arm64 ;;
+  *) echo 'Unsupported toolchain architecture' >&2; exit 1 ;;
+esac
+node_version=$(cat .node-version)
+if [[ "$(node --version 2>/dev/null || true)" != "v$node_version" ]]; then
+  archive="node-v${node_version}-linux-${arch}.tar.xz"
+  curl -fsSL "https://nodejs.org/dist/v$node_version/$archive" -o "$temporary/$archive"
+  curl -fsSL "https://nodejs.org/dist/v$node_version/SHASUMS256.txt" -o "$temporary/SHASUMS256.txt"
+  (cd "$temporary"; grep " $archive\$" SHASUMS256.txt | sha256sum --check -)
+  sudo tar -xJf "$temporary/$archive" -C /usr/local --strip-components=1
+fi
+bun_version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).packageManager.split("@")[1]')
+if [[ "$(bun --version 2>/dev/null || true)" != "$bun_version" ]]; then
+  curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v$bun_version/bun-linux-$arch.zip" -o "$temporary/bun.zip"
+  unzip -q "$temporary/bun.zip" -d "$temporary"
+  sudo install -m 0755 "$temporary/bun-linux-$arch/bun" /usr/local/bin/bun
+  sudo ln -sf /usr/local/bin/bun /usr/local/bin/bunx
+fi
+
+echo "Toolchain ready after $((SECONDS - started))s; installing locked dependencies"
+bun install --frozen-lockfile
+bunx void prepare
+echo "Setup finished in $((SECONDS - started))s. Start dev with: amp orb services ensure"

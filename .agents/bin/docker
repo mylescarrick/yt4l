@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Orb-only adapter: vfs/no-bridge Docker needs host networking during image builds.
+args=()
+for arg in "$@"; do
+  args+=("$arg")
+  if [[ "$arg" == build ]]; then
+    args+=(--network=host)
+  fi
+done
+exec sudo /usr/bin/docker "${args[@]}"

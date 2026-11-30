@@ -1,0 +1,9 @@
+services:
+  web:
+    command: ./.agents/dev
+    health: /api/videos
+    review: false
+    portal:
+      url: /
+      title: YT4L local development
+      description: Simulated teacher identity and isolated local storage. Not the live school library.

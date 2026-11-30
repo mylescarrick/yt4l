@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.amp/*
+!.amp/services.yaml
+__pycache__/
+.env*
+.void/
+dist/
+.void-wrangler.jsonc
+.cloudflare
+void.lock.json

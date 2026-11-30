@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+if [[ "${AMP_ORB:-}" != 1 ]]; then
+  echo 'Use bun run dev on your own machine; this launcher is for Amp orbs.' >&2
+  exit 1
+fi
+
+if ! sudo /usr/bin/docker info >/dev/null 2>&1; then
+  amp orb service start docker --command 'sudo dockerd --storage-driver=vfs --iptables=false --bridge=none'
+fi
+for ((attempt=0; attempt<30; attempt++)); do
+  if sudo /usr/bin/docker info >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+sudo /usr/bin/docker info >/dev/null
+
+amp orb service start downloader --command './.agents/downloader' --port 30801
+for ((attempt=0; attempt<120; attempt++)); do
+  if curl --max-time 2 -fsS http://127.0.0.1:30801/ >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+curl --max-time 2 -fsS http://127.0.0.1:30801/ >/dev/null
+export LOCAL_DOWNLOADER_URL=http://127.0.0.1:30801/download
+
+export PATH="$root/.agents/bin:$PATH"
+export CLOUDFLARE_DOCKER_PATH="$root/.agents/bin/docker"
+export WRANGLER_DOCKER_BIN="$root/.agents/bin/docker"
+if [[ -n "${PUBLIC_URL:-}" ]]; then
+  hostname=${PUBLIC_URL#*://}
+  export __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="${hostname%%/*}"
+fi
+exec bun run dev --host 127.0.0.1 --port "${PORT:?Run amp orb services ensure}"

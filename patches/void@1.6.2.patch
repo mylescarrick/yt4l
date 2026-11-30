@@ -1,0 +1,40 @@
+diff --git a/dist/cf-build-output-B1C8U83u.mjs b/dist/cf-build-output-B1C8U83u.mjs
+index d3dea7251f14a023e45d6515a584e7987986b56a..0d238e7df4482f5b71ef1b31a3080e61e2c08c71 100644
+--- a/dist/cf-build-output-B1C8U83u.mjs
++++ b/dist/cf-build-output-B1C8U83u.mjs
+@@ -183,6 +183,12 @@ async function prepareCfBuildOutput(workerDirectory, accountId, mode, projectRoo
+ 		});
+ 		for (const container of config.containers ?? []) {
+ 			const builtContainer = { ...container };
++			if ("image" in container && "dockerfile" in container.image) {
++				const image = container.image;
++				const built = await buildContainerImage(resolve(source, image.dockerfile), image.buildContext ? resolve(source, image.buildContext) : void 0);
++				images.push(built);
++				builtContainer.image = { localReference: built.localReference };
++			}
+ 			if ("images" in container && container.images) {
+ 				const prepared = {};
+ 				for (const [name, image] of Object.entries(container.images)) if ("dockerfile" in image) {
+diff --git a/dist/cf-config-migrate-Dy8MrKgF.mjs b/dist/cf-config-migrate-Dy8MrKgF.mjs
+index 25b36fd73be22f0a118cab5e3be65c782b67961f..508d6513684fabd87c99d4790562d720d6365f48 100644
+--- a/dist/cf-config-migrate-Dy8MrKgF.mjs
++++ b/dist/cf-config-migrate-Dy8MrKgF.mjs
+@@ -1,5 +1,6 @@
+ import { a as join, n as dirname } from "./dist-DMYe8CZJ.mjs";
+-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { resolve } from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { isRecord } from "@void/deploy-core";
+ import { tmpdir } from "node:os";
+@@ -212,7 +213,9 @@ function containersFromWrangler(raw, exports) {
+ 		if (typeof value.image !== "string") throw new Error("A Container requires an image.");
+ 		return {
+ 			name: value.name,
+-			image: { reference: value.image },
++			image: existsSync(value.image)
++				? { dockerfile: resolve(value.image), buildContext: dirname(resolve(value.image)) }
++				: { reference: value.image },
+ 			...typeof value.max_instances === "number" ? { maxInstances: value.max_instances } : {},
+ 			...typeof value.instance_type === "string" ? { instanceType: value.instance_type } : {}
+ 		};

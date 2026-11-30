@@ -1,0 +1,1 @@
+ALTER TABLE `schools` ADD `graphConsent` integer DEFAULT 0 NOT NULL;

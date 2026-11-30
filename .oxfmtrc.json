@@ -1,0 +1,4 @@
+{
+  "semi": false,
+  "ignorePatterns": [".agents/**", "skills-lock.json", "void.lock.json"]
+}

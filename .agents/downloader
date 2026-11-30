@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Run the production image without workerd's proxy (requires unavailable xt_socket).
+sudo /usr/bin/docker build --network=host -t yt4l-local-downloader ./container
+exec sudo /usr/bin/docker run --rm --network=host \
+  -e HOST=127.0.0.1 -e "PORT=${PORT:?Start via amp orb service}" yt4l-local-downloader
