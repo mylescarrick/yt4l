@@ -1,7 +1,22 @@
 import { useEffect, useState } from "react"
+import { Copy, KeyRound, Plus, TriangleAlert, Users } from "lucide-react"
 import { Button } from "./ui/button"
+import { Card } from "./ui/card"
 import { Input } from "./ui/input"
+import { Label } from "./ui/label"
 import { NativeSelect } from "./ui/native-select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog"
+import { CardHead, IconTile, Notice, StatusPill, day, headCell, sectionLabel } from "./dashboard"
+import { cn } from "@/lib/utils"
 import { api } from "@/lib/api"
 
 interface Group {
@@ -35,10 +50,7 @@ const write = (method: string, data?: unknown) => ({
   headers: { "Content-Type": "application/json" },
   body: data === undefined ? undefined : JSON.stringify(data),
 })
-const day = (value: string | number) =>
-  new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
 const people = (n: number) => `${n} ${n === 1 ? "member" : "members"}`
-const field = "flex flex-col gap-1 text-[13px] text-muted-foreground"
 
 export function SchoolSettings() {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -74,12 +86,7 @@ export function SchoolSettings() {
       setBusy(false)
     }
   }
-  if (!settings)
-    return error ? (
-      <p role="alert" className="mb-6 text-sm text-destructive">
-        {error}
-      </p>
-    ) : null
+  if (!settings) return error ? <Notice ok={false}>{error}</Notice> : null
   const edit = (g: Group) => {
     setDraft({ label: g.label, team: g.teamId ?? "new", role: g.role ?? "viewer" })
     setOpen(g.groupId)
@@ -88,63 +95,125 @@ export function SchoolSettings() {
   const unnamed = settings.groups.some((g) => !g.label)
   const scim = settings.scim
 
+  const revoking = scim.tokens.find((t) => open === `revoke:${t.id}`)
+
   return (
-    <section aria-labelledby="school-heading" className="collections-panel rounded-lg border">
-      <details>
-        <summary id="school-heading" className="cursor-pointer text-base font-medium">
-          school settings · <span className="keep-case">{settings.name}</span>
-        </summary>
-        {error && (
-          <p role="alert" className="mt-4 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="mt-4 text-sm">
-            {notice}
-          </p>
-        )}
-        <fieldset disabled={busy} className="mt-6 min-w-0 space-y-8">
-          <div className="space-y-3">
-            <h3 className="font-medium">groups</h3>
-            <p className="text-sm text-muted-foreground">
-              Members of a linked group join its team when they sign in.
+    <section aria-labelledby="school-heading" className="flex flex-col gap-6">
+      <div className="min-w-0">
+        <h1 id="school-heading" className="text-xl font-medium">
+          School settings
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          How {settings.name} signs in, and which Entra groups fill which teams.
+        </p>
+      </div>
+      {error && <Notice ok={false}>{error}</Notice>}
+      {notice && <Notice>{notice}</Notice>}
+      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
+        <Card className="gap-0 py-0">
+          <CardHead
+            title="Groups"
+            description="Members of a linked group join its team when they sign in."
+          >
+            {unnamed && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={open !== null}
+                onClick={() =>
+                  void run(async () => {
+                    const { url } = await api<{ url: string }>(
+                      "/api/school/consent",
+                      write("POST", {}),
+                    )
+                    window.location.assign(url)
+                  }, "Opening Microsoft…")
+                }
+              >
+                Show names from Entra
+              </Button>
+            )}
+            {open !== "paste" && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={open !== null}
+                onClick={() => setOpen("paste")}
+              >
+                <Plus data-icon="inline-start" />
+                Add group by ID
+              </Button>
+            )}
+          </CardHead>
+          {open === "paste" && (
+            <form
+              className="flex flex-col gap-3 border-t bg-muted/40 px-5 py-4 sm:flex-row sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void run(async () => {
+                  await api(`/api/school/groups/${pasted.trim()}`, write("PUT", {}))
+                  setPasted("")
+                }, "Added the group.")
+              }}
+            >
+              <div className="flex flex-col gap-2 sm:flex-1">
+                <Label htmlFor="group-id">Group object ID</Label>
+                <Input
+                  id="group-id"
+                  value={pasted}
+                  onChange={(e) => setPasted(e.target.value)}
+                  className="bg-background font-mono"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button type="submit" variant="outline" disabled={!pasted.trim()}>
+                  Add
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+          {settings.groups.length === 0 ? (
+            <p className="border-t px-5 py-4 text-sm text-muted-foreground">
+              No groups yet. They appear when an assigned member signs in.
             </p>
-            {settings.groups.length === 0 ? (
-              <p className="text-sm">
-                no groups yet. they appear when an assigned member signs in.
-              </p>
-            ) : (
-              <ul className="divide-y border-y">
+          ) : (
+            <>
+              <div className={cn(sectionLabel, "grid grid-cols-[1fr_auto] gap-4")}>
+                <span>Group</span>
+                <span className="hidden sm:block">Team</span>
+              </div>
+              <ul className="divide-y border-t">
                 {settings.groups.map((g) =>
                   open === g.groupId ? (
-                    <li key={g.groupId} className="space-y-3 py-4">
+                    <li key={g.groupId} className="flex flex-col gap-3 bg-muted/40 px-5 py-4">
                       <p className="text-sm font-medium">
-                        {g.label ? (
-                          <span className="keep-case">{g.label}</span>
-                        ) : (
-                          <span className="font-mono text-xs">{g.groupId}</span>
-                        )}
+                        {g.label || <span className="font-mono text-xs">{g.groupId}</span>}
                       </p>
                       <div className="grid gap-3 sm:grid-cols-3">
                         {!g.label && (
-                          <label className={field}>
-                            group name
+                          <div className="flex flex-col gap-2">
+                            <Label htmlFor={`label-${g.groupId}`}>Group name</Label>
                             <Input
+                              id={`label-${g.groupId}`}
                               value={draft.label}
                               onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-                              className="keep-case"
+                              className="bg-background"
                             />
-                          </label>
+                          </div>
                         )}
-                        <label className={field}>
-                          team
+                        <div className="flex flex-col gap-2">
+                          <Label htmlFor={`team-${g.groupId}`}>Team</Label>
                           <NativeSelect
+                            id={`team-${g.groupId}`}
+                            className="w-full bg-background"
                             value={draft.team}
                             onChange={(e) => setDraft({ ...draft, team: e.target.value })}
                           >
                             <option value="new">
-                              new team{draft.label.trim() ? `: ${draft.label.trim()}` : ""}
+                              New team{draft.label.trim() ? `: ${draft.label.trim()}` : ""}
                             </option>
                             {settings.teams.map((t) => (
                               <option key={t.id} value={t.id}>
@@ -152,17 +221,19 @@ export function SchoolSettings() {
                               </option>
                             ))}
                           </NativeSelect>
-                        </label>
-                        <label className={field}>
-                          members can
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <Label htmlFor={`role-${g.groupId}`}>Members can</Label>
                           <NativeSelect
+                            id={`role-${g.groupId}`}
+                            className="w-full bg-background"
                             value={draft.role}
                             onChange={(e) => setDraft({ ...draft, role: e.target.value })}
                           >
-                            <option value="viewer">view</option>
-                            <option value="editor">edit playlists</option>
+                            <option value="viewer">View</option>
+                            <option value="editor">Edit playlists</option>
                           </NativeSelect>
-                        </label>
+                        </div>
                       </div>
                       <div className="flex gap-2">
                         <Button
@@ -184,10 +255,10 @@ export function SchoolSettings() {
                             )
                           }
                         >
-                          save
+                          Save
                         </Button>
                         <Button variant="outline" onClick={() => setOpen(null)}>
-                          cancel
+                          Cancel
                         </Button>
                         {g.teamId && (
                           <Button
@@ -204,373 +275,385 @@ export function SchoolSettings() {
                               )
                             }
                           >
-                            unlink
+                            Unlink
                           </Button>
                         )}
                       </div>
                     </li>
                   ) : (
-                    <li key={g.groupId} className="flex items-center gap-4 py-3">
+                    <li key={g.groupId} className="flex items-center gap-4 px-5 py-3">
+                      <IconTile icon={Users} />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm">
-                          {g.label ? (
-                            <span className="keep-case">{g.label}</span>
-                          ) : (
+                          {g.label || (
                             <span className="font-mono text-xs break-all">{g.groupId}</span>
                           )}
                         </p>
-                        <p className="text-[13px] text-muted-foreground">
-                          {g.teamName ? (
-                            <>
-                              <span className="keep-case">{g.teamName}</span> ·{" "}
-                              {g.role === "editor" ? "can edit playlists" : "can view"}
-                            </>
-                          ) : (
-                            "not linked"
-                          )}{" "}
-                          · {people(g.members)}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{people(g.members)}</p>
                       </div>
-                      <Button variant="outline" disabled={open !== null} onClick={() => edit(g)}>
-                        {g.teamId ? "edit" : "link"}
+                      <div className="hidden flex-col items-end gap-1 text-right sm:flex">
+                        {g.teamName ? (
+                          <>
+                            <span className="text-sm">{g.teamName}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {g.role === "editor" ? "Can edit playlists" : "Can view"}
+                            </span>
+                          </>
+                        ) : (
+                          <StatusPill tone="warning">Not linked</StatusPill>
+                        )}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={open !== null}
+                        onClick={() => edit(g)}
+                      >
+                        {g.teamId ? "Edit" : "Link"}
                       </Button>
                     </li>
                   ),
                 )}
               </ul>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              {unnamed && (
-                <Button
-                  variant="outline"
-                  disabled={open !== null}
-                  onClick={() =>
-                    void run(async () => {
-                      const { url } = await api<{ url: string }>(
-                        "/api/school/consent",
-                        write("POST", {}),
-                      )
-                      window.location.assign(url)
-                    }, "Opening Microsoft…")
-                  }
-                >
-                  <span>
-                    show names from <span className="keep-case">Entra</span>
-                  </span>
-                </Button>
-              )}
-              {open !== "paste" && (
-                <Button variant="outline" disabled={open !== null} onClick={() => setOpen("paste")}>
-                  <span>
-                    add group by <span className="keep-case">ID</span>
-                  </span>
-                </Button>
-              )}
-            </div>
-            {open === "paste" && (
-              <form
-                className="flex flex-col gap-2 sm:flex-row sm:items-end"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void run(async () => {
-                    await api(`/api/school/groups/${pasted.trim()}`, write("PUT", {}))
-                    setPasted("")
-                  }, "Added the group.")
-                }}
-              >
-                <label className={`${field} sm:flex-1`}>
-                  <span>
-                    group object <span className="keep-case">ID</span>
-                  </span>
-                  <Input
-                    value={pasted}
-                    onChange={(e) => setPasted(e.target.value)}
-                    className="font-mono"
-                  />
-                </label>
-                <Button type="submit" disabled={!pasted.trim()}>
-                  add
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setOpen(null)}>
-                  cancel
-                </Button>
-              </form>
-            )}
-          </div>
+            </>
+          )}
+        </Card>
 
-          <div className="space-y-3">
-            <h3 className="font-medium">microsoft entra</h3>
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
-              <dt className="text-muted-foreground">tenant ID</dt>
-              <dd className="break-all font-mono text-xs leading-5">{settings.tenantId}</dd>
-              <dt className="text-muted-foreground">client ID</dt>
-              <dd className="break-all font-mono text-xs leading-5">{settings.clientId}</dd>
-              <dt className="text-muted-foreground">redirect URI</dt>
-              <dd className="break-all font-mono text-xs leading-5">{settings.redirectUri}</dd>
-            </dl>
-            <ul className="divide-y border-y">
-              {settings.secrets.map((s, index) => (
-                <li key={s.id} className="flex items-center gap-4 py-3">
-                  <div className="flex-1">
-                    <p className="text-sm">
-                      secret <span className="font-mono text-xs">…{s.last4}</span>
-                      {index === 0 ? " · in use" : ""}
-                    </p>
-                    <p className="text-[13px] text-muted-foreground">
-                      {s.expiresAt ? `expires ${day(s.expiresAt)}` : "expiry not recorded"}
-                    </p>
-                  </div>
-                  {index > 0 && (
-                    <Button
-                      variant="outline"
-                      disabled={open !== null}
-                      onClick={() =>
-                        void run(
-                          () => api(`/api/school/secrets/${s.id}`, write("DELETE")),
-                          `Removed …${s.last4}. Delete it in Entra too.`,
-                        )
-                      }
-                    >
-                      remove
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {open === "secret" ? (
-              <form
-                className="flex flex-col gap-2 sm:flex-row sm:items-end"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void run(async () => {
-                    await api("/api/school/secrets", write("POST", { secret, expiresAt }))
-                    setSecret("")
-                    setExpiresAt("")
-                  }, "Microsoft accepted the new secret. Remove the old one once it's deleted in Entra.")
-                }}
+        <Card className="gap-0 py-0">
+          <CardHead
+            title="Microsoft Entra"
+            description="The app registration staff sign in through."
+          >
+            {open !== "secret" && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={open !== null}
+                onClick={() => setOpen("secret")}
               >
-                <label className={`${field} sm:flex-1`}>
-                  <span>
-                    secret value, not the secret <span className="keep-case">ID</span>
-                  </span>
-                  <Input
-                    type="password"
-                    autoComplete="off"
-                    value={secret}
-                    onChange={(e) => setSecret(e.target.value)}
-                  />
-                </label>
-                <label className={field}>
-                  expires
-                  <Input
-                    type="date"
-                    value={expiresAt}
-                    onChange={(e) => setExpiresAt(e.target.value)}
-                  />
-                </label>
-                <Button type="submit" disabled={!secret.trim()}>
-                  check and add
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setOpen(null)}>
-                  cancel
-                </Button>
-              </form>
-            ) : (
-              <Button variant="outline" disabled={open !== null} onClick={() => setOpen("secret")}>
-                add secret
+                <KeyRound data-icon="inline-start" />
+                Add secret
               </Button>
             )}
-          </div>
-
-          <div className="space-y-3">
-            <h3 className="font-medium">
-              provisioning <span className="keep-case">(SCIM)</span>
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              Optional. Entra sends assigned staff and groups about every 40 minutes, so teams fill
-              before people sign in and turned-off accounts lose access.
-            </p>
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
-              <dt className="text-muted-foreground">tenant URL</dt>
-              <dd className="break-all font-mono text-xs leading-5">{scim.url}</dd>
-              <dt className="text-muted-foreground">provisioned</dt>
-              <dd>
-                {scim.users} {scim.users === 1 ? "person" : "people"} · {scim.groups}{" "}
-                {scim.groups === 1 ? "group" : "groups"}
-              </dd>
-            </dl>
-            {issued && (
-              <div role="status" className="space-y-2 rounded-lg border bg-background p-3">
-                <p className="text-sm">
-                  Paste this into Entra&apos;s secret token now. yt4l keeps only a hash and
-                  can&apos;t show it again.
-                </p>
-                <code className="block break-all font-mono text-xs">{issued}</code>
-                <div className="flex gap-2">
-                  <Button onClick={() => void navigator.clipboard.writeText(issued)}>copy</Button>
-                  <Button variant="outline" onClick={() => setIssued("")}>
-                    done
-                  </Button>
+          </CardHead>
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 border-t px-5 py-4 text-sm">
+            <dt className="text-muted-foreground">Tenant ID</dt>
+            <dd className="font-mono text-xs leading-5 break-all">{settings.tenantId}</dd>
+            <dt className="text-muted-foreground">Client ID</dt>
+            <dd className="font-mono text-xs leading-5 break-all">{settings.clientId}</dd>
+            <dt className="text-muted-foreground">Redirect URI</dt>
+            <dd className="font-mono text-xs leading-5 break-all">{settings.redirectUri}</dd>
+          </dl>
+          <div className={sectionLabel}>Client secrets</div>
+          <ul className="divide-y border-t">
+            {settings.secrets.map((s, index) => (
+              <li key={s.id} className="flex items-center gap-4 px-5 py-3">
+                <IconTile icon={KeyRound} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-sm">…{s.last4}</p>
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {s.expiresAt ? `Expires ${day(s.expiresAt)}` : "Expiry not recorded"}
+                  </p>
                 </div>
+                {index === 0 ? (
+                  <StatusPill tone="success">In use</StatusPill>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={open !== null}
+                    onClick={() =>
+                      void run(
+                        () => api(`/api/school/secrets/${s.id}`, write("DELETE")),
+                        `Removed …${s.last4}. Delete it in Entra too.`,
+                      )
+                    }
+                  >
+                    Remove
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {open === "secret" && (
+            <form
+              className="flex flex-col gap-3 border-t bg-muted/40 px-5 py-4 sm:flex-row sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void run(async () => {
+                  await api("/api/school/secrets", write("POST", { secret, expiresAt }))
+                  setSecret("")
+                  setExpiresAt("")
+                }, "Microsoft accepted the new secret. Remove the old one once it's deleted in Entra.")
+              }}
+            >
+              <div className="flex flex-col gap-2 sm:flex-1">
+                <Label htmlFor="secret-value">Secret value, not the secret ID</Label>
+                <Input
+                  id="secret-value"
+                  type="password"
+                  autoComplete="off"
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                  className="bg-background"
+                />
               </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="secret-expires">Expires</Label>
+                <Input
+                  id="secret-expires"
+                  type="date"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  className="bg-background"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button type="submit" variant="outline" disabled={!secret.trim()}>
+                  Check and add
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+        </Card>
+
+        <Card className="gap-0 py-0">
+          <CardHead
+            title="Provisioning (SCIM)"
+            description="Optional. Entra sends assigned staff and groups about every 40 minutes, so teams fill before people sign in and turned-off accounts lose access."
+          >
+            {open !== "token" && scim.tokens.length < 2 && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={open !== null}
+                onClick={() => setOpen("token")}
+              >
+                <Plus data-icon="inline-start" />
+                {scim.tokens.length ? "Create a second token to rotate" : "Create token"}
+              </Button>
             )}
-            {scim.tokens.length > 0 && (
-              <ul className="divide-y border-y">
+          </CardHead>
+          <div className="grid grid-cols-2 divide-x border-t">
+            <div className="flex flex-col gap-1 p-5">
+              <span className="text-sm text-muted-foreground">People</span>
+              <span className="text-3xl font-medium tabular-nums">{scim.users}</span>
+            </div>
+            <div className="flex flex-col gap-1 p-5">
+              <span className="text-sm text-muted-foreground">Groups</span>
+              <span className="text-3xl font-medium tabular-nums">{scim.groups}</span>
+            </div>
+          </div>
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-6 border-t px-5 py-4 text-sm">
+            <dt className="text-muted-foreground">Tenant URL</dt>
+            <dd className="font-mono text-xs leading-5 break-all">{scim.url}</dd>
+          </dl>
+          {issued && (
+            <div role="status" className="flex flex-col gap-2 border-t bg-muted/40 px-5 py-4">
+              <p className="text-sm">
+                Paste this into Entra&apos;s secret token now. yt4l keeps only a hash and can&apos;t
+                show it again.
+              </p>
+              <code className="block rounded-md border bg-background px-2 py-1.5 font-mono text-xs break-all">
+                {issued}
+              </code>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void navigator.clipboard.writeText(issued)}
+                >
+                  <Copy data-icon="inline-start" />
+                  Copy
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setIssued("")}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          )}
+          {open === "token" && (
+            <form
+              className="flex flex-col gap-3 border-t bg-muted/40 px-5 py-4 sm:flex-row sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void run(async () => {
+                  const { token } = await api<{ token: string }>(
+                    "/api/school/scim/tokens",
+                    write("POST", { label }),
+                  )
+                  setIssued(token)
+                  setLabel("")
+                }, "Created a token.")
+              }}
+            >
+              <div className="flex flex-col gap-2 sm:flex-1">
+                <Label htmlFor="token-name">Token name, such as where it&apos;s used</Label>
+                <Input
+                  id="token-name"
+                  maxLength={60}
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  className="bg-background"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button type="submit" variant="outline">
+                  Create
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+          {scim.tokens.length > 0 && (
+            <>
+              <div className={sectionLabel}>Tokens</div>
+              <ul className="divide-y border-t">
                 {scim.tokens.map((t) => (
-                  <li key={t.id} className="flex items-center gap-4 py-3">
+                  <li key={t.id} className="flex items-center gap-4 px-5 py-3">
+                    <IconTile icon={KeyRound} />
                     <div className="min-w-0 flex-1">
-                      <p className="keep-case text-sm">{t.label}</p>
-                      <p className="text-[13px] text-muted-foreground">
-                        created {day(t.createdAt)} ·{" "}
+                      <p className="text-sm">{t.label}</p>
+                      <p className="font-mono text-xs text-muted-foreground">
+                        Created {day(t.createdAt)} ·{" "}
                         {t.lastUsedAt ? `last used ${day(t.lastUsedAt)}` : "not used yet"}
                       </p>
                     </div>
-                    {open === `revoke:${t.id}` ? (
-                      <div className="flex gap-2">
-                        <Button
-                          variant="destructive"
-                          onClick={() =>
-                            void run(
-                              () => api(`/api/school/scim/tokens/${t.id}`, write("DELETE")),
-                              `Revoked ${t.label}. Entra can't provision with it any more.`,
-                            )
-                          }
-                        >
-                          revoke
-                        </Button>
-                        <Button variant="outline" onClick={() => setOpen(null)}>
-                          cancel
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        disabled={open !== null}
-                        onClick={() => setOpen(`revoke:${t.id}`)}
-                      >
-                        revoke
-                      </Button>
-                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={open !== null}
+                      onClick={() => setOpen(`revoke:${t.id}`)}
+                    >
+                      Revoke
+                    </Button>
                   </li>
                 ))}
               </ul>
-            )}
-            {open === "token" ? (
-              <form
-                className="flex flex-col gap-2 sm:flex-row sm:items-end"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void run(async () => {
-                    const { token } = await api<{ token: string }>(
-                      "/api/school/scim/tokens",
-                      write("POST", { label }),
-                    )
-                    setIssued(token)
-                    setLabel("")
-                  }, "Created a token.")
-                }}
-              >
-                <label className={`${field} sm:flex-1`}>
-                  token name, such as where it&apos;s used
-                  <Input
-                    maxLength={60}
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    className="keep-case"
-                  />
-                </label>
-                <Button type="submit">create</Button>
-                <Button type="button" variant="outline" onClick={() => setOpen(null)}>
-                  cancel
-                </Button>
-              </form>
-            ) : scim.tokens.length < 2 ? (
-              <Button variant="outline" disabled={open !== null} onClick={() => setOpen("token")}>
-                {scim.tokens.length ? "create a second token to rotate" : "create token"}
-              </Button>
-            ) : (
-              <p className="text-[13px] text-muted-foreground">
-                Two tokens are active. Revoke the old one once Entra uses the new one.
-              </p>
-            )}
-
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-[13px] text-muted-foreground">
-                  <th className="py-2 font-medium">yt4l keeps</th>
-                  <th className="py-2 font-medium">
-                    from <span className="keep-case">Entra</span>
-                  </th>
-                  <th className="py-2 text-right font-medium">kept</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y border-y">
-                {(
-                  [
-                    ["externalId", "objectId"],
-                    ["userName", "userPrincipalName"],
-                    ["active", "Switch([IsSoftDeleted], …)"],
-                    ["displayName", "displayName", "keepName"],
-                    ['emails[type eq "work"].value', "mail", "keepEmail"],
-                  ] as const
-                ).map(([attribute, source, setting]) => (
-                  <tr key={attribute}>
-                    <td className="py-2 font-mono text-xs break-all">{attribute}</td>
-                    <td className="py-2 font-mono text-xs break-all">{source}</td>
-                    <td className="py-2 text-right text-[13px] text-muted-foreground">
-                      {setting ? (
-                        <label className="inline-flex min-h-11 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            className="size-4 accent-foreground"
-                            checked={scim[setting]}
-                            disabled={open !== null}
-                            onChange={(e) =>
-                              void run(
-                                () =>
-                                  api(
-                                    "/api/school/scim",
-                                    write("PUT", { [setting]: e.target.checked }),
-                                  ),
-                                "Saved. This applies to the next changes Entra sends.",
-                              )
-                            }
-                          />
-                          {scim[setting] ? "kept" : "dropped"}
-                        </label>
-                      ) : (
-                        "required"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {scim.ignored.length > 0 && (
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <p className="flex-1 text-[13px] text-muted-foreground">
-                  <span className="keep-case">Entra</span> also sends{" "}
-                  <span className="keep-case font-mono text-xs">{scim.ignored.join(", ")}</span>.
-                  yt4l drops them; delete those mappings in <span className="keep-case">Entra</span>
-                  .
+              {scim.tokens.length >= 2 && (
+                <p className="border-t px-5 py-3 text-sm text-muted-foreground">
+                  Two tokens are active. Revoke the old one once Entra uses the new one.
                 </p>
-                <Button
-                  variant="outline"
-                  disabled={open !== null}
-                  onClick={() =>
-                    void run(
-                      () => api("/api/school/scim", write("PUT", { clearIgnored: true })),
-                      "Cleared. Attributes Entra still sends will show again.",
-                    )
-                  }
-                >
-                  clear list
-                </Button>
-              </div>
-            )}
-          </div>
-        </fieldset>
-      </details>
+              )}
+            </>
+          )}
+
+          <Table>
+            <TableHeader className="border-t bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={cn(headCell, "pl-5")}>yt4l keeps</TableHead>
+                <TableHead className={headCell}>From Entra</TableHead>
+                <TableHead className={cn(headCell, "pr-5 text-right")}>Kept</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(
+                [
+                  ["externalId", "objectId"],
+                  ["userName", "userPrincipalName"],
+                  ["active", "Switch([IsSoftDeleted], …)"],
+                  ["displayName", "displayName", "keepName"],
+                  ['emails[type eq "work"].value', "mail", "keepEmail"],
+                ] as const
+              ).map(([attribute, source, setting]) => (
+                <TableRow key={attribute} className="h-11">
+                  <TableCell className="pl-5 font-mono text-xs whitespace-normal break-all">
+                    {attribute}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs whitespace-normal break-all">
+                    {source}
+                  </TableCell>
+                  <TableCell className="pr-5 text-right">
+                    {setting ? (
+                      <label className="inline-flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-foreground"
+                          checked={scim[setting]}
+                          disabled={open !== null}
+                          onChange={(e) =>
+                            void run(
+                              () =>
+                                api(
+                                  "/api/school/scim",
+                                  write("PUT", { [setting]: e.target.checked }),
+                                ),
+                              "Saved. This applies to the next changes Entra sends.",
+                            )
+                          }
+                        />
+                        {scim[setting] ? "Kept" : "Dropped"}
+                      </label>
+                    ) : (
+                      <StatusPill tone="neutral">Required</StatusPill>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {scim.ignored.length > 0 && (
+            <div className="flex flex-col gap-2 border-t bg-muted/40 px-5 py-3 text-sm sm:flex-row sm:items-center">
+              <TriangleAlert className="hidden size-4 shrink-0 text-warning sm:block" />
+              <p className="flex-1">
+                Entra also sends{" "}
+                <span className="font-mono text-xs">{scim.ignored.join(", ")}</span>. yt4l drops
+                them; delete those mappings in Entra.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={open !== null}
+                onClick={() =>
+                  void run(
+                    () => api("/api/school/scim", write("PUT", { clearIgnored: true })),
+                    "Cleared. Attributes Entra still sends will show again.",
+                  )
+                }
+              >
+                Clear list
+              </Button>
+            </div>
+          )}
+        </Card>
+      </fieldset>
+
+      <AlertDialog
+        open={Boolean(revoking)}
+        onOpenChange={(next) => {
+          if (!next && !busy) setOpen(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke {revoking?.label}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Entra can&apos;t provision with this token any more.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() =>
+                revoking &&
+                void run(
+                  () => api(`/api/school/scim/tokens/${revoking.id}`, write("DELETE")),
+                  `Revoked ${revoking.label}. Entra can't provision with it any more.`,
+                )
+              }
+            >
+              Revoke
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }

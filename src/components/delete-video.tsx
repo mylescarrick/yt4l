@@ -2,12 +2,14 @@ import { useState } from "react"
 import { LoaderCircle, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import type { LibraryVideo } from "@/library"
 import { api } from "@/lib/api"
 
@@ -38,39 +40,45 @@ export function DeleteVideo({
     }
   }
   return (
-    <Dialog
+    <AlertDialog
       open
       onOpenChange={(open) => {
         if (!open && !pending) onClose()
       }}
     >
-      <DialogContent className="sm:max-w-lg p-7" showCloseButton={!pending}>
-        <DialogHeader>
-          <DialogTitle className="text-2xl">Delete this saved copy?</DialogTitle>
-          <DialogDescription>
+      <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this saved copy?</AlertDialogTitle>
+          <AlertDialogDescription>
             This removes the saved video for everyone and stops its playback link working. Other
             saved copies are not affected. You can prepare this source again later.
-          </DialogDescription>
-        </DialogHeader>
-        <p className="font-medium break-words">{video.title}</p>
-        <p className="text-xs text-muted-foreground">
-          {(video.size / 1024 / 1024).toFixed(1)} MiB · Copy {video.id.slice(0, 8)}
-        </p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+          <p className="break-words">{video.title}</p>
+          <p className="font-mono text-xs text-muted-foreground">
+            {(video.size / 1024 / 1024).toFixed(1)} MiB · Copy {video.id.slice(0, 8)}
+          </p>
+        </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={pending} onClick={onClose} autoFocus>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending} autoFocus>
             Cancel
-          </Button>
+          </AlertDialogCancel>
           <Button variant="destructive" disabled={pending} onClick={() => void remove()}>
-            {pending ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
+            {pending ? (
+              <LoaderCircle data-icon="inline-start" className="animate-spin" />
+            ) : (
+              <Trash2 data-icon="inline-start" />
+            )}
             {pending ? "Deleting…" : "Delete saved copy"}
           </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

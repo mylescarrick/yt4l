@@ -8,7 +8,7 @@ import { randomToken, sha256 } from "./vault"
 // records and counts, never media, playlists or staff names: platform staff can't open a library.
 
 const SETUP_DAYS = 7
-const caption = "platform"
+const caption = "Platform"
 const hostname =
   /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 const day = (ms: number | string) =>
@@ -64,14 +64,16 @@ async function issueLink(env: Env, schoolId: string, email: string) {
 const issued = (school: { name: string; host: string }, email: string, token: string) =>
   layout(
     caption,
-    `<h1>setup link</h1><p>Send this to ${escape(email)} with the IT onboarding guide. It works once, makes whoever finishes setup ${escape(school.name)}'s first yt4l administrator, and expires in ${SETUP_DAYS} days. yt4l can't show it again.</p><p class="secret"><code>https://${escape(school.host)}/setup?token=${escape(token)}</code></p><a class="button" href="/">back to schools</a>`,
+    `<div class="card"><h1>Setup link</h1><p>Send this to ${escape(email)} with the IT onboarding guide. It works once, makes whoever finishes setup ${escape(school.name)}'s first yt4l administrator, and expires in ${SETUP_DAYS} days. yt4l can't show it again.</p><p class="secret"><code>https://${escape(school.host)}/setup?token=${escape(token)}</code></p><a class="button outline" href="/">Back to schools</a></div>`,
   )
 
 function status(row: Row, now: number) {
-  if (!row.clientId) return row.openLink ? "waiting for IT setup" : "no setup link"
-  if (!row.admins) return "app saved, no administrator yet"
-  if (row.secretExpires && Date.parse(row.secretExpires) < now) return "client secret expired"
-  return "connected"
+  if (!row.clientId)
+    return row.openLink ? ["info", "Waiting for IT setup"] : ["warn", "No setup link"]
+  if (!row.admins) return ["warn", "App saved, no administrator yet"]
+  if (row.secretExpires && Date.parse(row.secretExpires) < now)
+    return ["bad", "Client secret expired"]
+  return ["ok", "Connected"]
 }
 
 async function home(env: Env, error = "", form: Record<string, string> = {}) {
@@ -90,17 +92,19 @@ async function home(env: Env, error = "", form: Record<string, string> = {}) {
   ).results
   const value = (name: string) => escape(form[name] ?? "")
   const schools = rows.length
-    ? `<ul class="rows">${rows
-        .map(
-          (row) =>
-            `<li><p class="name">${escape(row.name)}</p><p class="meta">${escape(row.host)} · ${escape(status(row, now))}</p><dl><dt>tenant ID</dt><dd><code>${escape(row.tenantId)}</code></dd><dt>people</dt><dd>${plural(row.staff, "person", "people")} · ${plural(row.admins, "administrator")}</dd><dt>client secret</dt><dd>${row.clientId ? (row.secretExpires ? `expires ${day(row.secretExpires)}` : "expiry not recorded") : "not saved"}</dd><dt>provisioning</dt><dd>${row.scimTokens ? (row.scimLastUsed ? `last used ${day(row.scimLastUsed)}` : "token not used yet") : "off"}</dd>${row.openLink ? `<dt>setup link</dt><dd>open until ${day(row.openLink)}</dd>` : ""}</dl><details><summary>new setup link</summary><form method="post" action="/schools/${escape(row.id)}/links"><label for="email-${escape(row.id)}">email for the setup link</label><input id="email-${escape(row.id)}" name="email" type="email" required maxlength="254"><p class="meta">Whoever finishes setup with it becomes an administrator of this school${row.admins ? ", alongside the existing ones" : ""}.</p><button>create link</button></form></details></li>`,
-        )
-        .join("")}</ul>`
-    : `<p>no schools yet.</p>`
+    ? `<table><thead><tr><th>School</th><th>Status</th><th class="hide-sm">People</th><th class="hide-sm">Client secret</th><th class="hide-sm">Provisioning</th></tr></thead><tbody>${rows
+        .map((row) => {
+          const [tone, label] = status(row, now)
+          return `<tr><td><p class="name">${escape(row.name)}</p><p class="meta mono">${escape(row.host)}</p><p class="meta mono">${escape(row.tenantId)}</p>${row.openLink ? `<p class="meta">Setup link open until ${day(row.openLink)}</p>` : ""}<details><summary>New setup link</summary><form method="post" action="/schools/${escape(row.id)}/links"><label for="email-${escape(row.id)}">Email for the setup link</label><input id="email-${escape(row.id)}" name="email" type="email" required maxlength="254"><p class="meta" style="margin-top:6px">Whoever finishes setup with it becomes an administrator of this school${row.admins ? ", alongside the existing ones" : ""}.</p><button class="outline">Create link</button></form></details></td><td><span class="pill ${tone}">${escape(label)}</span></td><td class="hide-sm">${plural(row.staff, "person", "people")}<p class="meta">${plural(row.admins, "administrator")}</p></td><td class="hide-sm mono">${row.clientId ? (row.secretExpires ? `Expires ${day(row.secretExpires)}` : "Expiry not recorded") : "Not saved"}</td><td class="hide-sm mono">${row.scimTokens ? (row.scimLastUsed ? `Last used ${day(row.scimLastUsed)}` : "Token not used yet") : "Off"}</td></tr>`
+        })
+        .join("")}</tbody></table>`
+    : `<p style="padding:16px 20px;margin:0">No schools yet. Create one below to issue its setup link.</p>`
   return layout(
     caption,
-    `<h1>schools</h1>${schools}<h2>new school</h2>${error ? `<div class="alert" role="alert">${escape(error)}</div>` : ""}<form method="post" action="/schools"><label for="name">school name</label><input id="name" name="name" required maxlength="120" value="${value("name")}"><label for="host">address</label><input id="host" name="host" required maxlength="253" placeholder="school.${escape(env.SCHOOL_DOMAIN ?? "example.edu")}" value="${value("host")}"><label for="tenant">microsoft tenant</label><input id="tenant" name="tenant" required maxlength="253" placeholder="school.example.edu or its tenant ID" value="${value("tenant")}"><label for="email">email for the setup link</label><input id="email" name="email" type="email" required maxlength="254" value="${value("email")}"><button>create school and setup link</button></form>`,
+    `<h1>Schools</h1><p>Each school signs in through its own Microsoft tenant. This console shows records and counts, never media, playlists or staff names.</p><div class="card flush"><div class="head"><h2>All schools</h2><p class="meta">${plural(rows.length, "school")}</p></div>${schools}</div><div class="card"><h2>New school</h2><p class="meta">Creates the school and a single-use setup link for its IT administrator.</p>${error ? `<div class="alert" role="alert" style="margin-top:16px">${escape(error)}</div>` : ""}<form method="post" action="/schools"><label for="name">School name</label><input id="name" name="name" required maxlength="120" value="${value("name")}"><label for="host">Address</label><input id="host" name="host" required maxlength="253" placeholder="school.${escape(env.SCHOOL_DOMAIN ?? "example.edu")}" value="${value("host")}"><label for="tenant">Microsoft tenant</label><input id="tenant" name="tenant" required maxlength="253" placeholder="school.example.edu or its tenant ID" value="${value("tenant")}"><label for="email">Email for the setup link</label><input id="email" name="email" type="email" required maxlength="254" value="${value("email")}"><button>Create school and setup link</button></form></div>`,
     error ? 400 : 200,
+    {},
+    true,
   )
 }
 
@@ -109,7 +113,7 @@ export async function platformRequest(request: Request, env: Env, identity: Iden
   if (!isPlatformAdmin(env, identity))
     return layout(
       caption,
-      `<h1>not a platform administrator</h1><div class="alert" role="alert">Your account isn't on yt4l's platform administrator list.</div>`,
+      `<div class="card"><h1>Not a platform administrator</h1><div class="alert" role="alert">Your account isn't on yt4l's platform administrator list.</div></div>`,
       403,
     )
   if (request.method === "GET" && url.pathname === "/") return home(env)

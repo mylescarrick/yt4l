@@ -1,11 +1,39 @@
 import { useEffect, useState } from "react"
-import { ArrowDown, ArrowUp } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  ListVideo,
+  Play,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react"
 import { Button } from "./ui/button"
+import { Card } from "./ui/card"
 import { Input } from "./ui/input"
+import { Label } from "./ui/label"
 import { NativeSelect } from "./ui/native-select"
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
+import { Textarea } from "./ui/textarea"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog"
+import { CardHead, IconTile, Notice, StatusPill, sectionLabel } from "./dashboard"
+import { cn } from "@/lib/utils"
 import { api } from "@/lib/api"
 import type { Playlist, Team } from "@/collections"
 import type { LibraryVideo } from "@/library"
+
+// Tabs need a non-empty value; the private list has no team ID.
+const PRIVATE = "private"
 
 interface Detail extends Playlist {
   items: { id: string; video: LibraryVideo | null }[]
@@ -94,75 +122,82 @@ export function Collections({
   })
 
   return (
-    <section aria-labelledby="playlists-heading" className="collections-panel rounded-lg border">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="playlists-heading" className="text-base font-medium">
-          lesson playlists
-        </h2>
-        <Button
-          variant="outline"
-          disabled={busy || dirty || loading}
-          onClick={() =>
-            void run(async () => {
-              await refresh()
-              if (teamId) setMembers(await api(`/api/teams/${teamId}/members`))
-              if (detail) await open(detail.id)
-            })
-          }
-        >
-          refresh
-        </Button>
+    <section aria-labelledby="playlists-heading" className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 id="playlists-heading" className="text-xl font-medium">
+            Playlists
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Organise saved videos into lessons, privately or with a team.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Refresh playlists"
+            disabled={busy || dirty || loading}
+            onClick={() =>
+              void run(async () => {
+                await refresh()
+                if (teamId) setMembers(await api(`/api/teams/${teamId}/members`))
+                if (detail) await open(detail.id)
+              })
+            }
+          >
+            <RefreshCw className={cn(busy && "animate-spin")} />
+          </Button>
+          {!newTeam && (
+            <Button
+              variant="outline"
+              disabled={busy || dirty || loading}
+              onClick={() => setNewTeam(true)}
+            >
+              <Users data-icon="inline-start" />
+              New team
+            </Button>
+          )}
+        </div>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Organise saved videos into lessons, privately or with a team.
-      </p>
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-4 text-sm">
-          {notice}
-        </p>
-      )}
+      {error && <Notice ok={false}>{error}</Notice>}
+      {notice && <Notice>{notice}</Notice>}
       {loading ? (
-        <p className="mt-5 text-sm" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           Loading playlists…
         </p>
       ) : (
-        <>
-          <fieldset disabled={busy} className="mt-6 space-y-5 min-w-0">
-            <div
-              role="group"
-              aria-label="Whose playlists"
-              className="flex flex-wrap items-end gap-x-1 border-b"
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Tabs
+              value={teamId || PRIVATE}
+              onValueChange={(value) => choose(value === PRIVATE ? "" : String(value))}
+              className="max-w-full overflow-x-auto"
             >
-              {[{ id: "", name: "private" }, ...teams].map((team) => (
-                <button
-                  key={team.id}
-                  aria-pressed={teamId === team.id}
-                  disabled={dirty}
-                  onClick={() => choose(team.id)}
-                  className={`-mb-px min-h-11 border-b-2 px-3 text-sm disabled:opacity-50 ${team.id ? "keep-case" : ""} ${teamId === team.id ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-                >
-                  {team.name}
-                </button>
-              ))}
-              {!newTeam && (
-                <Button
-                  variant="outline"
-                  className="mb-1 ml-auto"
-                  disabled={dirty}
-                  onClick={() => setNewTeam(true)}
-                >
-                  new team
-                </Button>
-              )}
-            </div>
-            {newTeam && (
+              <TabsList aria-label="Whose playlists">
+                {[{ id: PRIVATE, name: "Private" }, ...teams].map((team) => (
+                  <TabsTrigger key={team.id} value={team.id} disabled={dirty} className="px-3">
+                    {team.name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            {selectedTeam && (
+              <span className="text-sm text-muted-foreground">
+                {selectedTeam.role === "owner"
+                  ? "You own this team"
+                  : selectedTeam.role === "editor"
+                    ? "You can edit these playlists"
+                    : "You can view these playlists"}
+              </span>
+            )}
+          </div>
+
+          {newTeam && (
+            <Card className="gap-0 py-0">
+              <CardHead title="New team" description="Share playlists with colleagues." />
               <form
-                className="flex flex-col gap-2 sm:flex-row sm:items-end"
+                className="flex flex-col gap-3 border-t px-5 py-4 sm:flex-row sm:items-end"
                 onSubmit={(e) => {
                   e.preventDefault()
                   void run(async () => {
@@ -177,177 +212,238 @@ export function Collections({
                   })
                 }}
               >
-                <label className="flex flex-col gap-1 text-[13px] text-muted-foreground sm:w-64">
-                  team name
+                <div className="flex flex-col gap-2 sm:w-72">
+                  <Label htmlFor="team-name">Team name</Label>
                   <Input
+                    id="team-name"
                     required
                     maxLength={120}
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
-                    className="keep-case"
                   />
-                </label>
-                <Button type="submit" disabled={!teamName.trim()}>
-                  create
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setNewTeam(false)}>
-                  cancel
-                </Button>
-              </form>
-            )}
-            {selectedTeam && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-[13px] text-muted-foreground">
-                    {selectedTeam.role === "owner"
-                      ? "you own this team"
-                      : selectedTeam.role === "editor"
-                        ? "you can edit these playlists"
-                        : "you can view these playlists"}{" "}
-                    · {members.length} {members.length === 1 ? "member" : "members"}
-                  </p>
-                  <Button variant="outline" onClick={() => setShowMembers(!showMembers)}>
-                    {showMembers ? "hide members" : "members"}
+                </div>
+                <div className="flex gap-2">
+                  <Button type="submit" variant="outline" disabled={!teamName.trim()}>
+                    Create team
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setNewTeam(false)}>
+                    Cancel
                   </Button>
                 </div>
-                {showMembers && (
-                  <div className="space-y-3">
-                    <ul className="divide-y border-y">
-                      {members.map((member) => (
-                        <li
-                          key={member.id}
-                          className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"
-                        >
-                          <span className="keep-case break-all">{member.email}</span>
-                          <span className="text-[13px] text-muted-foreground">
-                            {member.role}
-                            {member.source === "group" ? " · from a linked group" : ""}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {selectedTeam.role === "owner" && (
-                      <form
-                        className="flex flex-col gap-2 sm:flex-row sm:items-end"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          void run(async () => {
-                            await api(`/api/teams/${teamId}/members`, write("PUT", { email, role }))
-                            setEmail("")
-                            await refresh()
-                            setDetail(null)
-                            setDirty(false)
-                            try {
-                              setMembers(await api(`/api/teams/${teamId}/members`))
-                            } catch {
-                              choose("")
-                            }
-                            setNotice("Team membership updated.")
-                          })
-                        }}
+              </form>
+            </Card>
+          )}
+
+          {selectedTeam && (
+            <Card className="gap-0 py-0">
+              <CardHead
+                title="Members"
+                description={`${members.length} ${members.length === 1 ? "member" : "members"} of ${selectedTeam.name}`}
+              >
+                <Button variant="outline" size="sm" onClick={() => setShowMembers(!showMembers)}>
+                  {showMembers ? "Hide members" : "Show members"}
+                </Button>
+              </CardHead>
+              {showMembers && (
+                <>
+                  <div className={cn(sectionLabel, "flex justify-between")}>
+                    <span>Email</span>
+                    <span>Role</span>
+                  </div>
+                  <ul className="divide-y border-t">
+                    {members.map((member) => (
+                      <li
+                        key={member.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm"
                       >
-                        <label className="flex flex-col gap-1 text-[13px] text-muted-foreground sm:flex-1">
-                          staff email, once they have signed in
-                          <Input
-                            type="email"
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            className="keep-case"
-                          />
-                        </label>
-                        <label className="flex flex-col gap-1 text-[13px] text-muted-foreground">
-                          role
-                          <NativeSelect value={role} onChange={(e) => setRole(e.target.value)}>
-                            <option value="viewer">viewer</option>
-                            <option value="editor">editor</option>
-                            <option value="owner">owner</option>
-                            <option value="remove">remove from team</option>
-                          </NativeSelect>
-                        </label>
-                        <Button type="submit" variant="outline" disabled={dirty}>
-                          save member
-                        </Button>
-                      </form>
+                        <span className="break-all">{member.email}</span>
+                        <span className="flex items-center gap-2">
+                          {member.source === "group" && (
+                            <StatusPill tone="info">From a linked group</StatusPill>
+                          )}
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {member.role}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {selectedTeam.role === "owner" && (
+                    <form
+                      className="flex flex-col gap-3 border-t bg-muted/40 px-5 py-4 sm:flex-row sm:items-end"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void run(async () => {
+                          await api(`/api/teams/${teamId}/members`, write("PUT", { email, role }))
+                          setEmail("")
+                          await refresh()
+                          setDetail(null)
+                          setDirty(false)
+                          try {
+                            setMembers(await api(`/api/teams/${teamId}/members`))
+                          } catch {
+                            choose("")
+                          }
+                          setNotice("Team membership updated.")
+                        })
+                      }}
+                    >
+                      <div className="flex flex-col gap-2 sm:flex-1">
+                        <Label htmlFor="member-email">Staff email, once they have signed in</Label>
+                        <Input
+                          id="member-email"
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className="bg-background"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label htmlFor="member-role">Role</Label>
+                        <NativeSelect
+                          id="member-role"
+                          value={role}
+                          onChange={(e) => setRole(e.target.value)}
+                          className="w-full bg-background sm:w-44"
+                        >
+                          <option value="viewer">Viewer</option>
+                          <option value="editor">Editor</option>
+                          <option value="owner">Owner</option>
+                          <option value="remove">Remove from team</option>
+                        </NativeSelect>
+                      </div>
+                      <Button type="submit" variant="outline" disabled={dirty}>
+                        Save member
+                      </Button>
+                    </form>
+                  )}
+                </>
+              )}
+            </Card>
+          )}
+
+          {dirty && (
+            <p className="text-xs text-muted-foreground">
+              You have unsaved changes. Save or discard before switching playlists.
+            </p>
+          )}
+
+          <div className="grid items-start gap-6 md:grid-cols-[260px_1fr]">
+            <Card className="gap-0 py-0">
+              <CardHead
+                title={selectedTeam ? selectedTeam.name : "Private playlists"}
+                description={`${visible.length} ${visible.length === 1 ? "playlist" : "playlists"}`}
+              />
+              <nav aria-label="Playlists" className="flex flex-col gap-0.5 border-t p-2">
+                {visible.map((list) => (
+                  <button
+                    key={list.id}
+                    type="button"
+                    disabled={dirty}
+                    onClick={() => void run(() => open(list.id))}
+                    aria-current={detail?.id === list.id ? "true" : undefined}
+                    className={cn(
+                      "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm break-words text-foreground/80 hover:bg-muted disabled:opacity-50",
+                      detail?.id === list.id && "bg-muted font-medium text-foreground",
+                    )}
+                  >
+                    <ListVideo className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0">{list.name}</span>
+                  </button>
+                ))}
+                {!visible.length && (
+                  <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                    No playlists here yet.
+                  </p>
+                )}
+              </nav>
+              {writable && (
+                <form
+                  className="flex gap-2 border-t bg-muted/40 p-3"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void run(async () => {
+                      const created = await api<{ id: string }>(
+                        "/api/playlists",
+                        write("POST", { name, ...(teamId ? { teamId } : {}) }),
+                      )
+                      setName("")
+                      await refresh()
+                      await open(created.id)
+                    })
+                  }}
+                >
+                  <Input
+                    aria-label="New playlist name"
+                    placeholder="New playlist name"
+                    maxLength={120}
+                    required
+                    value={name}
+                    disabled={dirty}
+                    onChange={(e) => setName(e.target.value)}
+                    className="bg-background"
+                  />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    type="submit"
+                    aria-label="Create playlist"
+                    disabled={dirty || !name.trim()}
+                  >
+                    <Plus />
+                  </Button>
+                </form>
+              )}
+            </Card>
+
+            {detail ? (
+              <Card className="min-w-0 gap-0 py-0">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <IconTile icon={ListVideo} />
+                    <div className="min-w-0">
+                      <h2 className="truncate text-sm font-medium">
+                        {detail.name || "Untitled playlist"}
+                      </h2>
+                      <p className="text-sm text-muted-foreground">
+                        {detail.items.length} {detail.items.length === 1 ? "video" : "videos"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusPill tone={detail.teamId ? "info" : "neutral"}>
+                      {detail.teamId ? "Shared with this team" : "Private · only you"}
+                    </StatusPill>
+                    {!detail.canEdit && <StatusPill tone="neutral">Read-only</StatusPill>}
+                    {detail.canEdit && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Delete playlist"
+                        disabled={dirty}
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        <Trash2 />
+                      </Button>
                     )}
                   </div>
-                )}
-              </div>
-            )}
-            {dirty && (
-              <p className="text-xs text-muted-foreground">
-                You have unsaved changes. Save or discard before switching playlists.
-              </p>
-            )}
-            <div className="grid gap-6 md:grid-cols-[220px_1fr]">
-              <div className="space-y-3">
-                <nav aria-label="Playlists" className="space-y-1">
-                  {visible.map((list) => (
-                    <button
-                      key={list.id}
-                      disabled={dirty}
-                      onClick={() => void run(() => open(list.id))}
-                      aria-current={detail?.id === list.id ? "true" : undefined}
-                      className={`keep-case w-full min-h-11 rounded-lg px-3 py-2 text-left text-sm break-words hover:bg-background disabled:opacity-50 ${detail?.id === list.id ? "bg-background font-medium" : ""}`}
-                    >
-                      {list.name}
-                    </button>
-                  ))}
-                  {!visible.length && (
-                    <p className="py-3 text-sm text-muted-foreground">No playlists here yet.</p>
-                  )}
-                </nav>
-                {writable && (
-                  <form
-                    className="space-y-2"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void run(async () => {
-                        const created = await api<{ id: string }>(
-                          "/api/playlists",
-                          write("POST", { name, ...(teamId ? { teamId } : {}) }),
-                        )
-                        setName("")
-                        await refresh()
-                        await open(created.id)
-                      })
-                    }}
-                  >
+                </div>
+                <div className="grid gap-4 border-t px-5 py-4">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="playlist-name">Playlist name</Label>
                     <Input
-                      aria-label="New playlist name"
-                      placeholder="New playlist name"
-                      maxLength={120}
-                      required
-                      value={name}
-                      disabled={dirty}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                    <Button variant="outline" type="submit" disabled={dirty || !name.trim()}>
-                      create playlist
-                    </Button>
-                  </form>
-                )}
-              </div>
-              {detail ? (
-                <div className="min-w-0 space-y-4 border-t pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{detail.teamId ? "Shared with this team" : "Private · only you"}</span>
-                    {!detail.canEdit && <span>· Read-only</span>}
-                  </div>
-                  <label className="block text-sm">
-                    Playlist name
-                    <Input
-                      className="mt-1"
+                      id="playlist-name"
                       value={detail.name}
                       readOnly={!detail.canEdit}
                       maxLength={120}
                       onChange={(e) => edit({ ...detail, name: e.target.value })}
                     />
-                  </label>
-                  <label className="block text-sm">
-                    Lesson notes
-                    <textarea
-                      className="mt-1 w-full rounded-lg border bg-background p-3 text-sm"
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="playlist-notes">Lesson notes</Label>
+                    <Textarea
+                      id="playlist-notes"
                       rows={2}
                       maxLength={2000}
                       value={detail.description}
@@ -355,183 +451,181 @@ export function Collections({
                       placeholder="What should your class look for?"
                       onChange={(e) => edit({ ...detail, description: e.target.value })}
                     />
-                  </label>
-                  <ol className="space-y-2">
-                    {detail.items.map((item, index) => (
-                      <li
-                        key={item.id}
-                        className="flex flex-wrap items-center gap-2 rounded-lg border p-3"
-                      >
-                        <span className="text-xs text-muted-foreground">{index + 1}.</span>
-                        <span className="min-w-0 flex-1 text-sm break-words">
-                          {item.video?.title ?? "Video unavailable — copy was removed"}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="outline"
-                            disabled={!item.video}
-                            onClick={() => onPlay(item.id)}
-                          >
-                            Play
-                          </Button>
-                          {detail.canEdit && (
-                            <>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Move item ${index + 1} up`}
-                                disabled={index === 0}
-                                onClick={() => {
-                                  const items = [...detail.items]
-                                  ;[items[index - 1], items[index]] = [
-                                    items[index],
-                                    items[index - 1],
-                                  ]
-                                  edit({ ...detail, items })
-                                }}
-                              >
-                                <ArrowUp />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Move item ${index + 1} down`}
-                                disabled={index === detail.items.length - 1}
-                                onClick={() => {
-                                  const items = [...detail.items]
-                                  ;[items[index + 1], items[index]] = [
-                                    items[index],
-                                    items[index + 1],
-                                  ]
-                                  edit({ ...detail, items })
-                                }}
-                              >
-                                <ArrowDown />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                aria-label={`Remove item ${index + 1}`}
-                                onClick={() =>
-                                  edit({
-                                    ...detail,
-                                    items: detail.items.filter((v) => v.id !== item.id),
-                                  })
-                                }
-                              >
-                                Remove
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                  {!detail.items.length && (
-                    <p className="text-sm text-muted-foreground">
-                      Add saved videos to build your lesson.
-                    </p>
-                  )}
-                  {detail.canEdit && (
-                    <>
-                      <NativeSelect
-                        aria-label="Add saved video"
-                        className="w-full"
-                        value=""
-                        disabled={detail.items.length >= 100}
-                        onChange={(e) => {
-                          const video = videos.find((v) => v.id === e.target.value)
-                          if (video)
-                            edit({ ...detail, items: [...detail.items, { id: video.id, video }] })
-                        }}
-                      >
-                        <option value="">Add a video from the loaded library…</option>
-                        {videos
-                          .filter((v) => !detail.items.some((item) => item.id === v.id))
-                          .map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.title}
-                            </option>
-                          ))}
-                      </NativeSelect>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          disabled={!dirty || !detail.name.trim()}
-                          onClick={() =>
-                            void run(async () => {
-                              await api(
-                                `/api/playlists/${detail.id}`,
-                                write("PUT", {
-                                  name: detail.name,
-                                  description: detail.description,
-                                  revision: detail.revision,
-                                  videoIds: detail.items.map((item) => item.id),
-                                }),
-                              )
-                              await open(detail.id)
-                              await refresh()
-                              setNotice("Playlist saved. No video copies were created or deleted.")
-                            })
-                          }
-                        >
-                          Save changes
-                        </Button>
-                        {dirty && (
-                          <Button
-                            variant="outline"
-                            onClick={() => {
-                              setDetail(null)
-                              setDirty(false)
-                              setError("")
-                            }}
-                          >
-                            Discard changes
-                          </Button>
+                  </div>
+                </div>
+                <div className={sectionLabel}>Videos</div>
+                <ol className="divide-y border-t">
+                  {detail.items.map((item, index) => (
+                    <li key={item.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
+                      <span className="w-5 font-mono text-xs text-muted-foreground tabular-nums">
+                        {index + 1}
+                      </span>
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 text-sm break-words",
+                          !item.video && "text-muted-foreground",
                         )}
+                      >
+                        {item.video?.title ?? "Video unavailable — copy was removed"}
+                      </span>
+                      <div className="flex items-center gap-1">
                         <Button
-                          variant="ghost"
-                          disabled={dirty}
-                          onClick={() => setConfirmDelete(!confirmDelete)}
+                          variant="outline"
+                          size="sm"
+                          disabled={!item.video}
+                          onClick={() => onPlay(item.id)}
                         >
-                          Delete playlist
+                          <Play data-icon="inline-start" />
+                          Play
                         </Button>
-                      </div>
-                      {confirmDelete && (
-                        <div className="rounded-lg border p-3 text-sm">
-                          <p>
-                            Delete this playlist? Saved videos will remain in the school library.
-                          </p>
-                          <div className="mt-3 flex gap-2">
+                        {detail.canEdit && (
+                          <>
                             <Button
-                              variant="destructive"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Move item ${index + 1} up`}
+                              disabled={index === 0}
+                              onClick={() => {
+                                const items = [...detail.items]
+                                ;[items[index - 1], items[index]] = [items[index], items[index - 1]]
+                                edit({ ...detail, items })
+                              }}
+                            >
+                              <ArrowUp />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Move item ${index + 1} down`}
+                              disabled={index === detail.items.length - 1}
+                              onClick={() => {
+                                const items = [...detail.items]
+                                ;[items[index + 1], items[index]] = [items[index], items[index + 1]]
+                                edit({ ...detail, items })
+                              }}
+                            >
+                              <ArrowDown />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Remove item ${index + 1}`}
                               onClick={() =>
-                                void run(async () => {
-                                  await api(`/api/playlists/${detail.id}`, { method: "DELETE" })
-                                  setDetail(null)
-                                  setDirty(false)
-                                  await refresh()
-                                  setNotice("Playlist deleted. School videos were kept.")
+                                edit({
+                                  ...detail,
+                                  items: detail.items.filter((v) => v.id !== item.id),
                                 })
                               }
                             >
-                              Confirm playlist deletion
+                              <X />
                             </Button>
-                            <Button variant="outline" onClick={() => setConfirmDelete(false)}>
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                  {!detail.items.length && (
+                    <li className="px-5 py-3 text-sm text-muted-foreground">
+                      Add saved videos to build your lesson.
+                    </li>
                   )}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed p-8 text-sm text-muted-foreground">
-                  Choose a playlist, or create one for your next lesson.
-                </div>
-              )}
-            </div>
-          </fieldset>
-        </>
+                </ol>
+                {detail.canEdit && (
+                  <div className="flex flex-col gap-3 border-t bg-muted/40 px-5 py-3 sm:flex-row sm:items-center">
+                    <NativeSelect
+                      aria-label="Add saved video"
+                      className="w-full bg-background sm:flex-1"
+                      value=""
+                      disabled={detail.items.length >= 100}
+                      onChange={(e) => {
+                        const video = videos.find((v) => v.id === e.target.value)
+                        if (video)
+                          edit({ ...detail, items: [...detail.items, { id: video.id, video }] })
+                      }}
+                    >
+                      <option value="">Add a video from the loaded library…</option>
+                      {videos
+                        .filter((v) => !detail.items.some((item) => item.id === v.id))
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.title}
+                          </option>
+                        ))}
+                    </NativeSelect>
+                    <div className="flex gap-2">
+                      {dirty && (
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setDetail(null)
+                            setDirty(false)
+                            setError("")
+                          }}
+                        >
+                          Discard changes
+                        </Button>
+                      )}
+                      <Button
+                        disabled={!dirty || !detail.name.trim()}
+                        onClick={() =>
+                          void run(async () => {
+                            await api(
+                              `/api/playlists/${detail.id}`,
+                              write("PUT", {
+                                name: detail.name,
+                                description: detail.description,
+                                revision: detail.revision,
+                                videoIds: detail.items.map((item) => item.id),
+                              }),
+                            )
+                            await open(detail.id)
+                            await refresh()
+                            setNotice("Playlist saved. No video copies were created or deleted.")
+                          })
+                        }
+                      >
+                        Save changes
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this playlist?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Saved videos will remain in the school library.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <Button
+                        variant="destructive"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await api(`/api/playlists/${detail.id}`, { method: "DELETE" })
+                            setDetail(null)
+                            setDirty(false)
+                            setConfirmDelete(false)
+                            await refresh()
+                            setNotice("Playlist deleted. School videos were kept.")
+                          })
+                        }
+                      >
+                        Confirm playlist deletion
+                      </Button>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </Card>
+            ) : (
+              <Card className="px-5 py-4 text-sm text-muted-foreground">
+                Choose a playlist, or create one for your next lesson.
+              </Card>
+            )}
+          </div>
+        </fieldset>
       )}
     </section>
   )
