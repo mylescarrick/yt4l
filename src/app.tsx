@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowDown,
   CircleUser,
@@ -28,14 +28,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PrepareVideo } from "@/components/prepare-video"
 import { Playback } from "@/components/playback"
 import { DeleteVideo } from "@/components/delete-video"
 import { LivePreparation } from "@/components/live-preparation"
 import { Collections } from "@/components/collections"
 import { SchoolSettings } from "@/components/school-settings"
-import { IconTile, Notice, PageHeader, StatusPill, day, headCell } from "@/components/dashboard"
+import {
+  IconTile,
+  Notice,
+  PageHeader,
+  Segmented,
+  StatusPill,
+  day,
+  headCell,
+} from "@/components/dashboard"
 import type { StaffUser } from "@/collections"
 import type { LibraryPage, LibraryVideo } from "@/library"
 import { api } from "@/lib/api"
@@ -43,10 +50,10 @@ import { cn } from "@/lib/utils"
 
 // Design: .agents/skills/designing-yt4l-ui.
 type View = "library" | "playlists" | "school"
-const VIEWS: Record<View, { label: string; icon: LucideIcon }> = {
+const VIEWS: Record<View, { label: string; short?: string; icon: LucideIcon }> = {
   library: { label: "Library", icon: Library },
   playlists: { label: "Playlists", icon: ListVideo },
-  school: { label: "School settings", icon: School },
+  school: { label: "School settings", short: "School", icon: School },
 }
 // The preparation stages a live job reports, in order.
 const STAGES = [
@@ -82,6 +89,9 @@ export function App() {
   const [live, setLive] = useState(false)
   const [phase, setPhase] = useState("")
   const [deleting, setDeleting] = useState<LibraryVideo | null>(null)
+  // The delete button that opened the dialog, and a fallback once its row is gone.
+  const deleteTrigger = useRef<HTMLElement | null>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState("")
   const [user, setUser] = useState<StaffUser | null>(null)
   const [identityError, setIdentityError] = useState("")
@@ -195,6 +205,15 @@ export function App() {
     // Keep an in-flight job's resumable URL until it finishes.
     if (!job) setLocation("video", id)
   }
+  // The dialog unmounts on close, so focus returns here: to the row's delete button, or to the
+  // search box when that row was deleted.
+  function closeDelete() {
+    setDeleting(null)
+    setTimeout(() => {
+      const trigger = deleteTrigger.current
+      ;(trigger?.isConnected ? trigger : searchInput.current)?.focus()
+    })
+  }
   const admin = Boolean(user?.schoolId && user.role === "admin")
   const views = (Object.keys(VIEWS) as View[]).filter(
     (v) => v === "library" || (v === "playlists" ? Boolean(user) : admin),
@@ -274,15 +293,14 @@ export function App() {
         <main className="flex flex-1 flex-col gap-6 overflow-y-auto p-6 *:shrink-0">
           {/* The sidebar is hidden below md, so phones switch views here. */}
           {views.length > 1 && (
-            <Tabs value={view} onValueChange={(v) => setView(v as View)} className="md:hidden">
-              <TabsList className="w-full">
-                {views.map((v) => (
-                  <TabsTrigger key={v} value={v}>
-                    {VIEWS[v].label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            <Segmented
+              label="Sections"
+              current="page"
+              options={views.map((v) => ({ value: v, label: VIEWS[v].short ?? VIEWS[v].label }))}
+              value={view}
+              onChange={setView}
+              className="w-full md:hidden"
+            />
           )}
           {notice && <Notice>{notice}</Notice>}
           {identityError && (
@@ -316,7 +334,7 @@ export function App() {
                   onReconcile={() => setPollVersion((value) => value + 1)}
                 />
               )}
-              <div className="flex items-start justify-between gap-4 px-5 py-4">
+              <div className="flex flex-col-reverse items-start gap-3 px-5 py-4 sm:flex-row sm:justify-between sm:gap-4">
                 <div className="flex min-w-0 items-start gap-3">
                   <IconTile
                     icon={jobError ? TriangleAlert : LoaderCircle}
@@ -350,12 +368,15 @@ export function App() {
                 )}
               </div>
               {!jobError && (
-                <ol aria-label="Preparation stages" className="grid grid-cols-4 gap-2 px-5 pb-4">
+                <ol
+                  aria-label="Preparation stages"
+                  className="grid grid-cols-4 gap-1.5 px-5 pb-4 sm:gap-2"
+                >
                   {STAGES.map(([status, label], index) => (
                     <li
                       key={status}
                       aria-current={index === stage ? "step" : undefined}
-                      className="flex flex-col gap-1.5"
+                      className="flex min-w-0 flex-col gap-1.5"
                     >
                       <span
                         className={cn(
@@ -365,7 +386,7 @@ export function App() {
                       />
                       <span
                         className={cn(
-                          "font-mono text-[11px] tracking-wide uppercase",
+                          "truncate font-mono text-[10px] uppercase sm:text-[11px] sm:tracking-wide",
                           index <= stage ? "text-foreground" : "text-muted-foreground",
                         )}
                       >
@@ -447,6 +468,7 @@ export function App() {
                 <div className="relative w-full sm:w-64">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
+                    ref={searchInput}
                     aria-label="Search loaded videos"
                     placeholder="Search loaded videos"
                     value={search}
@@ -492,7 +514,7 @@ export function App() {
                       <TableHead className={cn(headCell, "hidden w-28 md:table-cell")}>
                         Size
                       </TableHead>
-                      <TableHead className={cn(headCell, "w-32 pr-5")}>
+                      <TableHead className={cn(headCell, "w-20 pr-5 sm:w-32")}>
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     </TableRow>
@@ -504,16 +526,25 @@ export function App() {
                         <TableRow key={video.id} className="h-14">
                           <TableCell className="pl-5">
                             <div className="flex min-w-0 items-center gap-3">
-                              <IconTile icon={Play} />
+                              <span className="hidden sm:contents">
+                                <IconTile icon={Play} />
+                              </span>
                               <div className="min-w-0">
-                                <div className="truncate" title={video.title}>
+                                {/* Phones hide the other columns, so titles wrap and the values stack here. */}
+                                <div
+                                  className="break-words whitespace-normal sm:truncate"
+                                  title={video.title}
+                                >
                                   {video.title}
                                 </div>
-                                <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                                  <span className="truncate">{video.creator}</span>
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal text-muted-foreground sm:flex-nowrap">
+                                  <span className="max-w-full truncate">{video.creator}</span>
                                   {loaded > 1 && (
                                     <StatusPill tone="info">{loaded} loaded copies</StatusPill>
                                   )}
+                                </div>
+                                <div className="font-mono text-xs text-muted-foreground tabular-nums sm:hidden">
+                                  {durationLabel(video.duration)} · {mebibytes(video.size)}
                                 </div>
                               </div>
                             </div>
@@ -536,13 +567,16 @@ export function App() {
                                 aria-label={`Play ${video.title}`}
                               >
                                 <Play data-icon="inline-start" />
-                                Play
+                                <span className="hidden sm:inline">Play</span>
                               </Button>
                               {user?.role === "admin" && (
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  onClick={() => setDeleting(video)}
+                                  onClick={(event) => {
+                                    deleteTrigger.current = event.currentTarget
+                                    setDeleting(video)
+                                  }}
                                   aria-label={`Delete ${video.title}`}
                                 >
                                   <Trash2 />
@@ -646,7 +680,7 @@ export function App() {
         <DeleteVideo
           key={deleting.id}
           video={deleting}
-          onClose={() => setDeleting(null)}
+          onClose={closeDelete}
           onDeleted={() => {
             if (selected === deleting.id) setSelected(null)
             if (job === deleting.id) {
@@ -656,7 +690,8 @@ export function App() {
             setVideos((previous) => previous.filter((video) => video.id !== deleting.id))
             setNotice("Saved copy deleted. Its playback link no longer works.")
             setLocation(job && job !== deleting.id ? "job" : undefined, job ?? undefined)
-            setDeleting(null)
+            deleteTrigger.current = null
+            closeDelete()
             void loadLibrary()
           }}
         />
@@ -680,7 +715,9 @@ function Stat({ label, value, detail }: { label: string; value: ReactNode; detai
   return (
     <div className="flex flex-col gap-0.5 px-3 py-3 sm:gap-1 sm:p-5">
       <span className="text-xs text-muted-foreground sm:text-sm">{label}</span>
-      <span className="text-xl font-medium tabular-nums sm:text-3xl">{value}</span>
+      <span className="text-lg font-medium whitespace-nowrap tabular-nums sm:text-3xl">
+        {value}
+      </span>
       <span className="hidden text-xs text-muted-foreground sm:block">{detail}</span>
     </div>
   )

@@ -89,13 +89,13 @@ code,.mono{font-family:"Geist Mono Variable",ui-monospace,SFMono-Regular,Menlo,m
 dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 8px}dt{color:#67655f}dd{margin:0;overflow-wrap:anywhere}
 summary{cursor:pointer;color:#221f1a;font-weight:500;margin-top:12px}
 table{width:100%;border-collapse:collapse}th{height:36px;padding:0 12px;text-align:left;background:#f1f0ec66;border-block:1px solid #e3e1dc;font:400 11px "Geist Mono Variable",ui-monospace,monospace;letter-spacing:.025em;text-transform:uppercase;color:#67655f}
-th:first-child,td:first-child{padding-left:20px}th:last-child,td:last-child{padding-right:20px}td{padding:12px;border-bottom:1px solid #e3e1dc;vertical-align:top}tr:last-child td{border-bottom:0}
+th:first-child,td:first-child{padding-left:20px}th:last-child,td:last-child{padding-right:20px}td{padding:12px;border-bottom:1px solid #e3e1dc;vertical-align:top;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}
 .name{color:#221f1a;font-weight:500;margin:0}.meta{font-size:13px;color:#67655f;margin:0}
 .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#f1f0ec;padding:2px 8px;font-size:12px;white-space:nowrap}.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dot,#67655f)}
 .ok{--dot:#3d7a4f}.warn{--dot:#cc461a}.info{--dot:#36679a}.bad{--dot:#c02820}
 .secret{border:1px solid #e3e1dc;border-radius:10px;background:#f1f0ec66;padding:10px 12px;overflow-wrap:anywhere;color:#221f1a}
 .foot{margin-top:20px;font-size:13px}:focus-visible{outline:2px solid #86837c80;outline-offset:2px}
-@media (max-width:640px){.hide-sm{display:none}}`
+.show-sm{display:none}@media (max-width:640px){.hide-sm{display:none}dl.show-sm{display:grid;margin:12px 0 0;font-size:13px}.pill{white-space:normal}}`
 // Server-rendered page in yt4l's style; the caption names the school (or the platform). Logo tile
 // is a placeholder until yt4l has a logo.
 export function layout(

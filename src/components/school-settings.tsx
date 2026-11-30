@@ -95,7 +95,30 @@ export function SchoolSettings() {
   const unnamed = settings.groups.some((g) => !g.label)
   const scim = settings.scim
 
+  // Revoking a SCIM token and removing an old client secret both confirm first.
   const revoking = scim.tokens.find((t) => open === `revoke:${t.id}`)
+  const removing = settings.secrets.find((x) => open === `remove:${x.id}`)
+  const confirming = revoking
+    ? {
+        title: `Revoke ${revoking.label}?`,
+        description: "Entra can't provision with this token any more.",
+        label: "Revoke",
+        action: () => api(`/api/school/scim/tokens/${revoking.id}`, write("DELETE")),
+        done: `Revoked ${revoking.label}. Entra can't provision with it any more.`,
+      }
+    : removing
+      ? {
+          title: `Remove secret …${removing.last4}?`,
+          description: "yt4l stops using this older secret straight away. Delete it in Entra too.",
+          label: "Remove secret",
+          action: () => api(`/api/school/secrets/${removing.id}`, write("DELETE")),
+          done: `Removed …${removing.last4}. Delete it in Entra too.`,
+        }
+      : null
+  const ask = (key: string) => {
+    setError("")
+    setOpen(key)
+  }
 
   return (
     <section aria-labelledby="school-heading" className="flex flex-col gap-6">
@@ -107,7 +130,7 @@ export function SchoolSettings() {
           How {settings.name} signs in, and which Entra groups fill which teams.
         </p>
       </div>
-      {error && <Notice ok={false}>{error}</Notice>}
+      {error && !confirming && <Notice ok={false}>{error}</Notice>}
       {notice && <Notice>{notice}</Notice>}
       <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
         <Card className="gap-0 py-0">
@@ -362,12 +385,7 @@ export function SchoolSettings() {
                     variant="outline"
                     size="sm"
                     disabled={open !== null}
-                    onClick={() =>
-                      void run(
-                        () => api(`/api/school/secrets/${s.id}`, write("DELETE")),
-                        `Removed …${s.last4}. Delete it in Entra too.`,
-                      )
-                    }
+                    onClick={() => ask(`remove:${s.id}`)}
                   >
                     Remove
                   </Button>
@@ -528,7 +546,7 @@ export function SchoolSettings() {
                       variant="outline"
                       size="sm"
                       disabled={open !== null}
-                      onClick={() => setOpen(`revoke:${t.id}`)}
+                      onClick={() => ask(`revoke:${t.id}`)}
                     >
                       Revoke
                     </Button>
@@ -546,9 +564,11 @@ export function SchoolSettings() {
           <Table>
             <TableHeader className="border-t bg-muted/40">
               <TableRow className="hover:bg-transparent">
-                <TableHead className={cn(headCell, "pl-5")}>yt4l keeps</TableHead>
-                <TableHead className={headCell}>From Entra</TableHead>
-                <TableHead className={cn(headCell, "pr-5 text-right")}>Kept</TableHead>
+                <TableHead className={cn(headCell, "pl-5 whitespace-normal")}>yt4l keeps</TableHead>
+                <TableHead className={cn(headCell, "whitespace-normal")}>From Entra</TableHead>
+                <TableHead className={cn(headCell, "pr-5 text-right whitespace-normal")}>
+                  Kept
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -624,32 +644,26 @@ export function SchoolSettings() {
       </fieldset>
 
       <AlertDialog
-        open={Boolean(revoking)}
+        open={Boolean(confirming)}
         onOpenChange={(next) => {
           if (!next && !busy) setOpen(null)
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Revoke {revoking?.label}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Entra can&apos;t provision with this token any more.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{confirming?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirming?.description}</AlertDialogDescription>
           </AlertDialogHeader>
+          {/* The page behind a modal is hidden from assistive technology. */}
+          {error && <Notice ok={false}>{error}</Notice>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <Button
               variant="destructive"
               disabled={busy}
-              onClick={() =>
-                revoking &&
-                void run(
-                  () => api(`/api/school/scim/tokens/${revoking.id}`, write("DELETE")),
-                  `Revoked ${revoking.label}. Entra can't provision with it any more.`,
-                )
-              }
+              onClick={() => confirming && void run(confirming.action, confirming.done)}
             >
-              Revoke
+              {confirming?.label}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

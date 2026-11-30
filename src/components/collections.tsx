@@ -15,7 +15,6 @@ import { Card } from "./ui/card"
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 import { NativeSelect } from "./ui/native-select"
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
 import { Textarea } from "./ui/textarea"
 import {
   AlertDialog,
@@ -26,14 +25,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./ui/alert-dialog"
-import { CardHead, IconTile, Notice, StatusPill, sectionLabel } from "./dashboard"
+import { CardHead, IconTile, Notice, Segmented, StatusPill, sectionLabel } from "./dashboard"
 import { cn } from "@/lib/utils"
 import { api } from "@/lib/api"
 import type { Playlist, Team } from "@/collections"
 import type { LibraryVideo } from "@/library"
-
-// Tabs need a non-empty value; the private list has no team ID.
-const PRIVATE = "private"
 
 interface Detail extends Playlist {
   items: { id: string; video: LibraryVideo | null }[]
@@ -160,7 +156,7 @@ export function Collections({
           )}
         </div>
       </div>
-      {error && <Notice ok={false}>{error}</Notice>}
+      {error && !confirmDelete && <Notice ok={false}>{error}</Notice>}
       {notice && <Notice>{notice}</Notice>}
       {loading ? (
         <p className="text-sm text-muted-foreground" role="status">
@@ -169,19 +165,15 @@ export function Collections({
       ) : (
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Tabs
-              value={teamId || PRIVATE}
-              onValueChange={(value) => choose(value === PRIVATE ? "" : String(value))}
-              className="max-w-full overflow-x-auto"
-            >
-              <TabsList aria-label="Whose playlists">
-                {[{ id: PRIVATE, name: "Private" }, ...teams].map((team) => (
-                  <TabsTrigger key={team.id} value={team.id} disabled={dirty} className="px-3">
-                    {team.name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            <Segmented
+              label="Whose playlists"
+              options={[{ value: "", label: "Private" }].concat(
+                teams.map((team) => ({ value: team.id, label: team.name })),
+              )}
+              value={teamId}
+              onChange={choose}
+              disabled={dirty}
+            />
             {selectedTeam && (
               <span className="text-sm text-muted-foreground">
                 {selectedTeam.role === "owner"
@@ -422,7 +414,10 @@ export function Collections({
                         size="icon-sm"
                         aria-label="Delete playlist"
                         disabled={dirty}
-                        onClick={() => setConfirmDelete(true)}
+                        onClick={() => {
+                          setError("")
+                          setConfirmDelete(true)
+                        }}
                       >
                         <Trash2 />
                       </Button>
@@ -462,13 +457,14 @@ export function Collections({
                       </span>
                       <span
                         className={cn(
-                          "min-w-0 flex-1 text-sm break-words",
+                          "min-w-0 flex-1 basis-40 text-sm break-words",
                           !item.video && "text-muted-foreground",
                         )}
                       >
                         {item.video?.title ?? "Video unavailable — copy was removed"}
                       </span>
-                      <div className="flex items-center gap-1">
+                      {/* Below the title on phones, so long titles keep whole words. */}
+                      <div className="ml-8 flex items-center gap-1 sm:ml-0">
                         <Button
                           variant="outline"
                           size="sm"
@@ -597,6 +593,8 @@ export function Collections({
                         Saved videos will remain in the school library.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {/* The page behind a modal is hidden from assistive technology. */}
+                    {error && <Notice ok={false}>{error}</Notice>}
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
                       <Button

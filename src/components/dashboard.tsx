@@ -111,6 +111,58 @@ export function CardHead({
   )
 }
 
+// Looks like shadcn's TabsList, but its buttons switch views or filters rather than tab panels, so
+// it announces the choice with aria-current ("page", for views) or aria-pressed (filters).
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  current,
+  disabled,
+  className,
+}: {
+  label: string
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+  current?: "page"
+  disabled?: boolean
+  className?: string
+}) {
+  const Root = current ? "nav" : "div"
+  return (
+    <Root
+      aria-label={label}
+      role={current ? undefined : "group"}
+      className={cn(
+        "inline-flex h-8 max-w-full items-center rounded-lg bg-muted p-[3px]",
+        className,
+      )}
+    >
+      {options.map((option) => {
+        const active = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange(option.value)}
+            aria-current={current && active ? current : undefined}
+            aria-pressed={current ? undefined : active}
+            className={cn(
+              "inline-flex h-full min-w-0 flex-auto items-center justify-center truncate rounded-md px-3 text-sm font-medium whitespace-nowrap text-foreground/60 transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+              active && "bg-background text-foreground shadow-xs",
+            )}
+          >
+            <span className="truncate">{option.label}</span>
+          </button>
+        )
+      })}
+    </Root>
+  )
+}
+
 export const headCell =
   "h-9 font-mono text-[11px] font-normal tracking-wide text-muted-foreground uppercase"
 

@@ -92,10 +92,22 @@ async function home(env: Env, error = "", form: Record<string, string> = {}) {
   ).results
   const value = (name: string) => escape(form[name] ?? "")
   const schools = rows.length
-    ? `<table><thead><tr><th>School</th><th>Status</th><th class="hide-sm">People</th><th class="hide-sm">Client secret</th><th class="hide-sm">Provisioning</th></tr></thead><tbody>${rows
+    ? `<table><thead><tr><th>School</th><th class="hide-sm">Status</th><th class="hide-sm">People</th><th class="hide-sm">Client secret</th><th class="hide-sm">Provisioning</th></tr></thead><tbody>${rows
         .map((row) => {
           const [tone, label] = status(row, now)
-          return `<tr><td><p class="name">${escape(row.name)}</p><p class="meta mono">${escape(row.host)}</p><p class="meta mono">${escape(row.tenantId)}</p>${row.openLink ? `<p class="meta">Setup link open until ${day(row.openLink)}</p>` : ""}<details><summary>New setup link</summary><form method="post" action="/schools/${escape(row.id)}/links"><label for="email-${escape(row.id)}">Email for the setup link</label><input id="email-${escape(row.id)}" name="email" type="email" required maxlength="254"><p class="meta" style="margin-top:6px">Whoever finishes setup with it becomes an administrator of this school${row.admins ? ", alongside the existing ones" : ""}.</p><button class="outline">Create link</button></form></details></td><td><span class="pill ${tone}">${escape(label)}</span></td><td class="hide-sm">${plural(row.staff, "person", "people")}<p class="meta">${plural(row.admins, "administrator")}</p></td><td class="hide-sm mono">${row.clientId ? (row.secretExpires ? `Expires ${day(row.secretExpires)}` : "Expiry not recorded") : "Not saved"}</td><td class="hide-sm mono">${row.scimTokens ? (row.scimLastUsed ? `Last used ${day(row.scimLastUsed)}` : "Token not used yet") : "Off"}</td></tr>`
+          const people = `${plural(row.staff, "person", "people")}, ${plural(row.admins, "administrator")}`
+          const secret = row.clientId
+            ? row.secretExpires
+              ? `Expires ${day(row.secretExpires)}`
+              : "Expiry not recorded"
+            : "Not saved"
+          const scim = row.scimTokens
+            ? row.scimLastUsed
+              ? `Last used ${day(row.scimLastUsed)}`
+              : "Token not used yet"
+            : "Off"
+          // Phones show one column, so the other columns' values stack under the school's name.
+          return `<tr><td><p class="name">${escape(row.name)}</p><p class="meta mono">${escape(row.host)}</p><p class="meta mono">${escape(row.tenantId)}</p>${row.openLink ? `<p class="meta">Setup link open until ${day(row.openLink)}</p>` : ""}<dl class="show-sm"><dt>Status</dt><dd><span class="pill ${tone}">${escape(label)}</span></dd><dt>People</dt><dd>${people}</dd><dt>Client secret</dt><dd class="mono">${secret}</dd><dt>Provisioning</dt><dd class="mono">${scim}</dd></dl><details><summary>New setup link</summary><form method="post" action="/schools/${escape(row.id)}/links"><label for="email-${escape(row.id)}">Email for the setup link</label><input id="email-${escape(row.id)}" name="email" type="email" required maxlength="254"><p class="meta" style="margin-top:6px">Whoever finishes setup with it becomes an administrator of this school${row.admins ? ", alongside the existing ones" : ""}.</p><button class="outline">Create link</button></form></details></td><td class="hide-sm"><span class="pill ${tone}">${escape(label)}</span></td><td class="hide-sm">${plural(row.staff, "person", "people")}<p class="meta">${plural(row.admins, "administrator")}</p></td><td class="hide-sm mono">${secret}</td><td class="hide-sm mono">${scim}</td></tr>`
         })
         .join("")}</tbody></table>`
     : `<p style="padding:16px 20px;margin:0">No schools yet. Create one below to issue its setup link.</p>`
