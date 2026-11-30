@@ -15,6 +15,9 @@ describe("submitted links", () => {
     expect(videoURL("https://vimeo.com/1226830834/b2516fa755?share=copy&fl=cl&fe=ci")).toBe(
       "https://player.vimeo.com/video/1226830834?h=b2516fa755",
     )
+    expect(videoURL("https://vimeo.com/1226830834?h=b2516fa755&share=copy")).toBe(
+      "https://player.vimeo.com/video/1226830834?h=b2516fa755",
+    )
     expect(videoURL("https://player.vimeo.com/video/1226830834?h=b2516fa755&autoplay=1")).toBe(
       "https://player.vimeo.com/video/1226830834?h=b2516fa755",
     )
@@ -28,6 +31,7 @@ describe("submitted links", () => {
       "https://vimeo.com/channels/staffpicks/76979871",
       "https://vimeo.com/showcase/123",
       "https://player.vimeo.com/video/76979871?h=../../x",
+      "https://vimeo.com/76979871?h=../../x",
       "https://vimeo.com/76979871/notahash",
       "http://youtu.be/Abcde_12-34",
       "https://youtube.com.attacker.test/watch?v=Abcde_12-34",

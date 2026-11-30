@@ -9,7 +9,8 @@ export function videoURL(value: unknown): string | null {
         url.hostname === "player.vimeo.com"
           ? /^\/video\/(\d{1,12})$/.exec(url.pathname)
           : /^\/(\d{1,12})(?:\/([\da-f]{6,32}))?$/.exec(url.pathname)
-      const hash = url.hostname === "player.vimeo.com" ? url.searchParams.get("h") : match?.[2]
+      // Vimeo shares unlisted links as /<id>/<hash> or /<id>?h=<hash>.
+      const hash = match?.[2] ?? url.searchParams.get("h")
       if (!match || (hash && !/^[\da-f]{6,32}$/.test(hash))) return null
       return `https://player.vimeo.com/video/${match[1]}${hash ? `?h=${hash}` : ""}`
     }
