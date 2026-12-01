@@ -40,7 +40,6 @@ export const listVideos = (bucket: R2Bucket, prefix: string, cursor?: string) =>
 export const isVideoKey = (key: string, prefix: string) =>
   key.startsWith(prefix) && /^[a-f0-9-]{36}\.mp4$/.test(key.slice(prefix.length))
 
-// Vimeo's unlisted hash grants access to the original; only administrators see it.
 export function describeVideo(object: R2Object, admin: boolean): LibraryVideo {
   const id = object.key.slice(object.key.lastIndexOf("/") + 1, -4)
   const metadata = object.customMetadata ?? {}
@@ -56,9 +55,17 @@ export function describeVideo(object: R2Object, admin: boolean): LibraryVideo {
     duration: Number.isFinite(duration) && duration > 0 ? duration : null,
     size: object.size,
     savedAt: object.uploaded.toISOString(),
-    source: admin
-      ? source
-      : (source?.replace(/^(https:\/\/player\.vimeo\.com\/video\/\d+)\?h=.*$/, "$1") ?? null),
+    source: source && visibleSource(source, admin),
     media: `/media/${id}.mp4`,
   }
+}
+
+// Vimeo's unlisted hash grants access to the original; only administrators see it.
+export const visibleSource = (source: string, admin: boolean) =>
+  admin ? source : source.replace(/^(https:\/\/player\.vimeo\.com\/video\/\d+)\?h=.*$/, "$1")
+
+// The signed-in staff member's own outstanding preparations, from GET /api/jobs.
+export interface ActivePreparation {
+  id: string
+  link: string
 }

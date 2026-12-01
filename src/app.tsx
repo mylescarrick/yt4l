@@ -31,7 +31,7 @@ import {
 import { PrepareVideo } from "@/components/prepare-video"
 import { Playback } from "@/components/playback"
 import { DeleteVideo } from "@/components/delete-video"
-import { LivePreparation } from "@/components/live-preparation"
+import { Preparations, isActive } from "@/components/preparations"
 import { Collections } from "@/components/collections"
 import { SchoolSettings } from "@/components/school-settings"
 import {
@@ -44,7 +44,7 @@ import {
   headCell,
 } from "@/components/dashboard"
 import type { StaffUser } from "@/collections"
-import type { LibraryPage, LibraryVideo } from "@/library"
+import type { ActivePreparation, LibraryPage, LibraryVideo } from "@/library"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -55,18 +55,25 @@ const VIEWS: Record<View, { label: string; short?: string; icon: LucideIcon }> =
   playlists: { label: "Playlists", icon: ListVideo },
   school: { label: "School settings", short: "School", icon: School },
 }
-// The preparation stages a live job reports, in order.
-const STAGES = [
-  ["queued", "Queued"],
-  ["starting", "Starting"],
-  ["downloading", "Downloading"],
-  ["uploading", "Saving"],
-] as const
-
 const validId = (value: string | null) => (value && /^[a-f0-9-]{36}$/.test(value) ? value : null)
-function setLocation(key?: "job" | "video", id?: string) {
-  history.replaceState(null, "", key && id ? `/?${key}=${id}` : "/")
+function setLocation(id?: string) {
+  history.replaceState(null, "", id ? `/?video=${id}` : "/")
 }
+// This browser remembers the preparations it showed, so a finished or failed one stays listed
+// after a reload until it is dismissed. The server lists only jobs that are still running.
+const storageKey = (user: StaffUser) => `yt4l:preparations:${user.id}`
+function remembered(user: StaffUser): ActivePreparation[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey(user)) ?? "[]")
+    return Array.isArray(value) ? value.filter((job) => validId(job?.id)) : []
+  } catch {
+    return []
+  }
+}
+const merge = (jobs: ActivePreparation[], more: ActivePreparation[]) => [
+  ...jobs,
+  ...more.filter((job) => !jobs.some((known) => known.id === job.id)),
+]
 function durationLabel(seconds: number | null) {
   if (!seconds) return "—"
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
@@ -83,11 +90,16 @@ export function App() {
   const [selected, setSelected] = useState(() =>
     validId(new URLSearchParams(location.search).get("video")),
   )
-  const [job, setJob] = useState(() => validId(new URLSearchParams(location.search).get("job")))
-  const [jobError, setJobError] = useState("")
-  const [pollVersion, setPollVersion] = useState(0)
-  const [live, setLive] = useState(false)
-  const [phase, setPhase] = useState("")
+  // Preparations shown on this page, newest first, and the last status each one reported.
+  const [jobs, setJobs] = useState<ActivePreparation[]>(() => {
+    // Older resumable links: /?job=<id>.
+    const id = validId(new URLSearchParams(location.search).get("job"))
+    return id ? [{ id, link: "" }] : []
+  })
+  const [statuses, setStatuses] = useState<Record<string, string>>({})
+  const seen = useRef<Record<string, string>>({})
+  // How many jobs one staff member may run at once; GET /api/jobs reports it.
+  const [limit, setLimit] = useState(3)
   const [deleting, setDeleting] = useState<LibraryVideo | null>(null)
   // The delete button that opened the dialog, and a fallback once its row is gone.
   const deleteTrigger = useRef<HTMLElement | null>(null)
@@ -102,6 +114,35 @@ export function App() {
       .then(setUser)
       .catch((error: Error) => setIdentityError(error.message))
   }, [])
+
+  const loadJobs = useCallback(async () => {
+    try {
+      const { jobs, limit } = await api<{ jobs: ActivePreparation[]; limit: number }>("/api/jobs")
+      setLimit(limit)
+      setJobs((previous) =>
+        // Fill in links for jobs this page already shows, then add any it doesn't.
+        merge(
+          previous.map((job) => jobs.find((item) => item.id === job.id) ?? job),
+          [...jobs].reverse(),
+        ),
+      )
+    } catch {
+      // The list is a convenience; each row checks its own job.
+    }
+  }, [])
+  useEffect(() => {
+    if (!user) return
+    // Read now: the effect below saves this render's list before an updater would run.
+    const saved = remembered(user)
+    setJobs((previous) => merge(previous, saved))
+    void loadJobs()
+  }, [user, loadJobs])
+  useEffect(() => {
+    if (!user) return
+    // Forget a job once it is ready: the library lists it from then on.
+    const kept = jobs.filter((job) => !["complete", "deleted"].includes(statuses[job.id]))
+    localStorage.setItem(storageKey(user), JSON.stringify(kept.slice(0, 20)))
+  }, [user, jobs, statuses])
 
   const loadLibrary = useCallback(async (next?: string) => {
     setLoading(true)
@@ -128,73 +169,11 @@ export function App() {
   useEffect(() => {
     void loadLibrary()
   }, [loadLibrary])
-  const handleJobStatus = useCallback(
-    (status: string, reason?: string) => {
-      setJobError("")
-      setPhase(status)
-      if (status === "complete") {
-        setSelected(job)
-        setLocation("video", job!)
-        setJob(null)
-        void loadLibrary()
-      } else if (status === "deleted") {
-        setJobError("This saved copy was deleted. You can prepare the source again.")
-      } else if (reason === "drm") {
-        setJobError(
-          "This video is DRM-protected by its publisher, so it can’t be saved. Ask the owner for a copy without DRM, or try another link.",
-        )
-      } else if (reason === "restricted") {
-        setJobError(
-          "This video’s owner only lets it play on their own website or Vimeo account, so yt4l can’t save it. Ask them to make it unlisted or public, or share a download.",
-        )
-      } else if (["errored", "terminated"].includes(status)) {
-        setJobError(
-          "We couldn’t prepare this video. It may be restricted, unavailable or outside the pilot limits. Try another link.",
-        )
-      }
-    },
-    [job, loadLibrary],
-  )
-
-  useEffect(() => {
-    if (!job) return
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    setJobError("")
-    setLive(false)
-    setPhase("")
-    async function poll() {
-      try {
-        const result = await api<{ status: string; live?: boolean; reason?: string }>(
-          `/api/jobs/${job}`,
-          {
-            signal: controller.signal,
-          },
-        )
-        if (controller.signal.aborted) return
-        handleJobStatus(result.status, result.reason)
-        if (!["complete", "deleted", "errored", "terminated"].includes(result.status)) {
-          if (result.live) setLive(true)
-          // Compatibility only: pre-Agent job links have no live mapping or callbacks.
-          else timer = setTimeout(poll, 4000)
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) setJobError((error as Error).message)
-      }
-    }
-    void poll()
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [job, pollVersion, handleJobStatus])
-
   const matches = videos.filter((video) =>
     `${video.title} ${video.creator} ${video.source ?? ""}`
       .toLocaleLowerCase()
       .includes(search.trim().toLocaleLowerCase()),
   )
-  const preparing = Boolean(job && !jobError)
   const copies = new Map<string, number>()
   for (const video of videos) {
     if (video.source) copies.set(video.source, (copies.get(video.source) ?? 0) + 1)
@@ -202,8 +181,7 @@ export function App() {
   function openVideo(id: string) {
     setNotice("")
     setSelected(id)
-    // Keep an in-flight job's resumable URL until it finishes.
-    if (!job) setLocation("video", id)
+    setLocation(id)
   }
   // The dialog unmounts on close, so focus returns here: to the row's delete button, or to the
   // search box when that row was deleted.
@@ -214,11 +192,11 @@ export function App() {
       ;(trigger?.isConnected ? trigger : searchInput.current)?.focus()
     })
   }
+  const running = jobs.filter((job) => isActive(statuses[job.id])).length
   const admin = Boolean(user?.schoolId && user.role === "admin")
   const views = (Object.keys(VIEWS) as View[]).filter(
     (v) => v === "library" || (v === "playlists" ? Boolean(user) : admin),
   )
-  const stage = STAGES.findIndex(([status]) => status === phase)
   const seconds = videos.reduce((total, video) => total + (video.duration ?? 0), 0)
   const bytes = videos.reduce((total, video) => total + video.size, 0)
 
@@ -281,7 +259,7 @@ export function App() {
               <Button
                 aria-label="Prepare a video"
                 onClick={() => setPrepareOpen(true)}
-                disabled={preparing || !user}
+                disabled={!user}
               >
                 <Plus data-icon="inline-start" />
                 Prepare<span className="hidden sm:inline"> video</span>
@@ -323,108 +301,20 @@ export function App() {
             </div>
           )}
 
-          {job && (
-            <Card aria-live="polite" className="gap-0 py-0">
-              {live && (
-                <LivePreparation
-                  key={`${job}-${pollVersion}`}
-                  id={job}
-                  onStatus={handleJobStatus}
-                  onError={setJobError}
-                  onReconcile={() => setPollVersion((value) => value + 1)}
-                />
-              )}
-              <div className="flex flex-col-reverse items-start gap-3 px-5 py-4 sm:flex-row sm:justify-between sm:gap-4">
-                <div className="flex min-w-0 items-start gap-3">
-                  <IconTile
-                    icon={jobError ? TriangleAlert : LoaderCircle}
-                    tone={jobError ? "warning" : "info"}
-                    className={cn(preparing && "animate-spin")}
-                  />
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-medium">
-                      {jobError
-                        ? "Video needs attention"
-                        : phase === "uploading"
-                          ? "Saving your private copy…"
-                          : phase === "downloading"
-                            ? "Downloading your video…"
-                            : phase === "queued"
-                              ? "Queued — waiting for a download slot…"
-                              : phase === "starting"
-                                ? "Starting your download…"
-                                : "Preparing your video…"}
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      {jobError ||
-                        `${live ? "Status updates live. " : ""}This can take a few minutes. You can close this tab and return to this link.`}
-                    </p>
-                  </div>
-                </div>
-                {jobError ? (
-                  <StatusPill tone="warning">Stopped</StatusPill>
-                ) : (
-                  <StatusPill tone="info">{live ? "Live" : "Checking"}</StatusPill>
-                )}
-              </div>
-              {!jobError && (
-                <ol
-                  aria-label="Preparation stages"
-                  className="grid grid-cols-4 gap-1.5 px-5 pb-4 sm:gap-2"
-                >
-                  {STAGES.map(([status, label], index) => (
-                    <li
-                      key={status}
-                      aria-current={index === stage ? "step" : undefined}
-                      className="flex min-w-0 flex-col gap-1.5"
-                    >
-                      <span
-                        className={cn(
-                          "h-1.5 rounded-full",
-                          index <= stage ? "bg-info" : "bg-muted",
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          "truncate font-mono text-[10px] uppercase sm:text-[11px] sm:tracking-wide",
-                          index <= stage ? "text-foreground" : "text-muted-foreground",
-                        )}
-                      >
-                        {label}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-5 py-3 text-sm">
-                <a className="underline underline-offset-4" href={`/?job=${job}`}>
-                  Reopen this preparation
-                </a>
-                {jobError && (
-                  <div className="ml-auto flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPollVersion((value) => value + 1)}
-                    >
-                      Check again
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setJob(null)
-                        setJobError("")
-                        setLocation()
-                      }}
-                    >
-                      Dismiss
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
+          <Preparations
+            jobs={jobs}
+            limit={limit}
+            running={running}
+            onStatus={(id, status) => {
+              // Reload the library once, as a job this page watched becomes ready.
+              if (status === "complete" && isActive(seen.current[id]) && seen.current[id])
+                void loadLibrary()
+              seen.current[id] = status
+              setStatuses({ ...seen.current })
+            }}
+            onDismiss={(id) => setJobs((previous) => previous.filter((job) => job.id !== id))}
+            onPlay={openVideo}
+          />
 
           <section hidden={view !== "library"} className="flex flex-col gap-6">
             <PageHeader
@@ -601,7 +491,7 @@ export function App() {
                       variant="outline"
                       size="sm"
                       onClick={() => (search ? setSearch("") : setPrepareOpen(true))}
-                      disabled={!search && (preparing || !user)}
+                      disabled={!search && !user}
                     >
                       {search ? "Clear search" : "Prepare your first video"}
                     </Button>
@@ -654,8 +544,8 @@ export function App() {
       <PrepareVideo
         open={prepareOpen}
         onOpenChange={setPrepareOpen}
+        limit={limit}
         onSubmitted={({ id, status, reused }) => {
-          setJobError("")
           setNotice(
             reused
               ? status === "saved"
@@ -666,13 +556,11 @@ export function App() {
           setView("library")
           if (status === "saved") {
             setSelected(id)
-            setLocation("video", id)
-            setJob(null)
+            setLocation(id)
             void loadLibrary()
           } else {
-            setJob(id)
-            setLocation("job", id)
-            setPollVersion((value) => value + 1)
+            setJobs((previous) => merge([{ id, link: "" }], previous))
+            void loadJobs()
           }
         }}
       />
@@ -683,13 +571,9 @@ export function App() {
           onClose={closeDelete}
           onDeleted={() => {
             if (selected === deleting.id) setSelected(null)
-            if (job === deleting.id) {
-              setJob(null)
-              setJobError("")
-            }
             setVideos((previous) => previous.filter((video) => video.id !== deleting.id))
             setNotice("Saved copy deleted. Its playback link no longer works.")
-            setLocation(job && job !== deleting.id ? "job" : undefined, job ?? undefined)
+            if (selected === deleting.id) setLocation()
             deleteTrigger.current = null
             closeDelete()
             void loadLibrary()
@@ -703,7 +587,7 @@ export function App() {
           notice={notice}
           onClose={() => {
             setSelected(null)
-            setLocation(job ? "job" : undefined, job ?? undefined)
+            setLocation()
           }}
         />
       )}

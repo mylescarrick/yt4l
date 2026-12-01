@@ -2,33 +2,30 @@ import { useAgent } from "agents/react"
 import type { SourceState } from "@/video-source"
 
 // Only status travels over this read-only connection. Commands remain authenticated HTTP.
+// The socket reconnects by itself; the caller decides when a dropped connection is a failure.
 export function LivePreparation({
   id,
-  onStatus,
-  onError,
+  onState,
+  onOpen,
+  onDrop,
   onReconcile,
 }: {
   id: string
-  onStatus: (status: string, reason?: string) => void
-  onError: (message: string) => void
+  onState: (state: SourceState) => void
+  onOpen: () => void
+  onDrop: () => void
   onReconcile: () => void
 }) {
   useAgent<SourceState>({
     agent: "VideoSource",
     basePath: `api/jobs/${id}/live`,
     onStateUpdate(state) {
-      if (state.job?.id === id) onStatus(state.status, state.reason)
+      if (state.job?.id === id) onState(state)
       else onReconcile()
     },
-    onOpen() {
-      onError("")
-    },
-    onClose() {
-      onError("Live updates disconnected. Reconnecting… You can also check again.")
-    },
-    onError() {
-      onError("Couldn’t connect to live updates. Check your connection or sign in again.")
-    },
+    onOpen,
+    onClose: onDrop,
+    onError: onDrop,
   })
   return null
 }

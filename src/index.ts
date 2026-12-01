@@ -3,7 +3,14 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { createRemoteJWKSet, jwtVerify } from "jose"
 import { getAgentByName } from "agents"
 import { byteRange, videoURL } from "./policy"
-import { describeVideo, isVideoKey, listVideos, mediaPrefix } from "./library"
+import {
+  describeVideo,
+  isVideoKey,
+  listVideos,
+  mediaPrefix,
+  sourceScope,
+  visibleSource,
+} from "./library"
 import { collections, staffUser, type Identity } from "./collections"
 import {
   failureReason,
@@ -11,7 +18,7 @@ import {
   type VideoSource,
   type PreparationStatus,
 } from "./video-source"
-import { slotRequest, type AdmissionAgent } from "./admission"
+import { admission, slotRequest, MAX_STAFF_JOBS, type AdmissionAgent } from "./admission"
 import { findSchool, schoolRequest, schoolSettings } from "./schools"
 import { scimRequest } from "./scim"
 import { platformRequest } from "./platform"
@@ -88,7 +95,9 @@ export class Ingest extends WorkflowEntrypoint<Env, IngestParams> {
           if (await this.env.VIDEOS.head(tombstone)) return { deleted: true }
           // A replay after upload must not repeat an expensive download.
           if (await this.env.VIDEOS.head(key)) return { key }
-          await report("downloading")
+          // A slot's downloader checks the link before downloading; the source Agent follows
+          // its stage and bytes there. Older, unscheduled jobs have nothing to follow.
+          await report(event.payload.slot !== undefined ? "checking" : "downloading")
           const localURL = import.meta.env?.DEV && this.env.LOCAL_DOWNLOADER_URL
           const request = new Request(localURL || "http://container/download", {
             method: "POST",
@@ -320,6 +329,19 @@ async function route(request: Request, env: Env, identity: Identity | null): Pro
     await agent.remove(id)
     return json({ deleted: true })
   }
+  if (request.method === "GET" && url.pathname === "/api/jobs") {
+    // Only the signed-in staff member's own outstanding jobs; service tokens have none.
+    if (!identity) return json({ jobs: [], limit: MAX_STAFF_JOBS })
+    const admin = await isAdmin(env, identity)
+    const owned = await (await admission(env)).owned(identity.id)
+    return json({
+      jobs: owned
+        .map(({ id, source }) => ({ id, ...sourceScope(source) }))
+        .filter((job) => job.prefix === prefix)
+        .map(({ id, source }) => ({ id, link: visibleSource(source, admin) })),
+      limit: MAX_STAFF_JOBS,
+    })
+  }
   if (request.method === "POST" && url.pathname === "/api/jobs") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "Invalid origin" }, 403)
     if (!identity) return json({ error: "Sign in with your staff account to prepare videos." }, 403)
@@ -342,8 +364,13 @@ async function route(request: Request, env: Env, identity: Identity | null): Pro
   const job = /^\/api\/jobs\/([a-f0-9-]{36})$/.exec(url.pathname)
   if (job && request.method === "GET") {
     if (await env.VIDEOS.head(`${prefix}deleted/${job[1]}`)) return json({ status: "deleted" })
-    if (await env.VIDEOS.head(`${prefix}${job[1]}.mp4`))
-      return json({ status: "complete", media: `/media/${job[1]}.mp4` })
+    const saved = await env.VIDEOS.head(`${prefix}${job[1]}.mp4`)
+    if (saved)
+      return json({
+        status: "complete",
+        media: `/media/${job[1]}.mp4`,
+        title: saved.customMetadata?.title || undefined,
+      })
     const mapping = await env.VIDEOS.get(`${prefix}jobs/${job[1]}`)
     if (mapping) {
       const agent = await source(await mapping.text())

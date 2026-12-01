@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { LoaderCircle } from "lucide-react"
+import { LoaderCircle, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,27 +11,33 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import type { Preparation } from "@/library"
 
 export function PrepareVideo({
   open,
+  limit,
   onOpenChange,
   onSubmitted,
 }: {
   open: boolean
+  // How many preparations one staff member may run at once.
+  limit: number
   onOpenChange: (open: boolean) => void
   onSubmitted: (preparation: Preparation) => void
 }) {
   const [url, setUrl] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  // HTTP 429: a preparation limit refused the job, which isn't a problem with the link.
+  const [limited, setLimited] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
     setPending(true)
     setError("")
+    setLimited(false)
     try {
       const preparation = await api<Preparation>("/api/jobs", {
         method: "POST",
@@ -43,6 +49,7 @@ export function PrepareVideo({
       onOpenChange(false)
     } catch (error) {
       setError((error as Error).message)
+      setLimited(error instanceof ApiError && error.status === 429)
     } finally {
       setPending(false)
     }
@@ -73,14 +80,25 @@ export function PrepareVideo({
             />
             <p className="text-xs text-muted-foreground">
               One video · up to 30 minutes · 720p · 500 MiB maximum. No playlists, live streams or
-              restricted videos.
+              restricted videos. You can prepare up to {limit} at once.
             </p>
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          {error &&
+            (limited ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm"
+              >
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+                <p>
+                  <span className="font-medium">Preparation limit reached.</span> {error}
+                </p>
+              </div>
+            ) : (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            ))}
           <DialogFooter>
             <Button
               type="button"
