@@ -32,11 +32,11 @@ const FAILURES: Record<string, string> = {
   blocked:
     "The video site refused yt4l’s request. Try again later; if it keeps happening, tell your yt4l administrator.",
   live: "This is a live stream or premiere. Prepare it once it has finished and its recording is ready.",
-  too_long: "This video is longer than 30 minutes, the pilot limit. Try a shorter video.",
-  too_large: "This video is larger than 500 MiB at 720p, the pilot limit. Try a shorter video.",
+  too_long: "This video is longer than 30 minutes, yt4l’s limit. Try a shorter video.",
+  too_large: "This video is larger than 500 MiB at 720p, yt4l’s limit. Try a shorter video.",
 }
 const GENERIC =
-  "We couldn’t prepare this video. It may be restricted, unavailable or outside the pilot limits. Try another link."
+  "We couldn’t prepare this video. It may be restricted, unavailable or outside yt4l’s limits. Try another link."
 
 type Snapshot = Pick<SourceState, "title" | "progress"> & {
   status: string
@@ -262,11 +262,11 @@ function PreparationRow({
           <div
             className={cn(
               "min-w-0 text-sm break-words sm:truncate",
-              !snapshot?.title && "font-mono text-xs break-all sm:leading-5",
+              !snapshot?.title && "truncate font-mono text-xs sm:leading-5",
             )}
             title={snapshot?.title || link}
           >
-            {snapshot?.title || link || "Video preparation"}
+            {snapshot?.title || sourceLabel(link) || "Video preparation"}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {elapsed && (
@@ -377,4 +377,13 @@ function Numbers({ progress }: { progress: Progress }) {
       {eta !== null && speed ? ` · ${left(eta)}` : ""}
     </span>
   )
+}
+
+// Until the title arrives, name the source by its site and video ID: a full link wraps badly on phones.
+function sourceLabel(link?: string) {
+  if (!link) return ""
+  const youtube = /[?&]v=([\w-]{11})/.exec(link)
+  if (youtube) return `YouTube · ${youtube[1]}`
+  const vimeo = /vimeo\.com\/video\/(\d+)/.exec(link)
+  return vimeo ? `Vimeo · ${vimeo[1]}` : link
 }

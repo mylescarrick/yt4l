@@ -112,7 +112,7 @@ class DownloadFailureTest(unittest.TestCase):
         for url, stderr, info, expected in (
             # The download itself fails, after a clean check.
             (None, "ERROR: This format is DRM protected; Try selecting another format", None, b"Video is DRM-protected"),
-            (None, "ERROR: Unable to download webpage", None, b"Video could not be downloaded within the pilot limits"),
+            (None, "ERROR: Unable to download webpage", None, b"Video could not be downloaded within yt4l's limits"),
             # The metadata check fails: yt-dlp's own errors.
             (None, "ERROR: [vimeo] 1: Cannot download embed-only video without embedding URL.", {}, b"Video is restricted by its owner"),
             (None, "ERROR: [vimeo] 1: The web client only works when logged-in.", {}, b"Video is restricted by its owner"),
@@ -124,7 +124,7 @@ class DownloadFailureTest(unittest.TestCase):
             (None, "", {"duration": 60, "live_status": "is_live", "format_id": "18"}, b"Video is a live stream"),
             (None, "", {"duration": 60, "format_id": "18", "filesize": 600 * 1024 * 1024}, b"Video is larger than 500 MiB"),
             (None, "", drm, b"Video is DRM-protected"),
-            (None, "", {"duration": 60}, b"Video could not be downloaded within the pilot limits"),
+            (None, "", {"duration": 60}, b"Video could not be downloaded within yt4l's limits"),
         ):
             with self.subTest(stderr=stderr, info=info), tempfile.TemporaryDirectory() as tmp:
                 executable = Path(tmp) / "yt-dlp"

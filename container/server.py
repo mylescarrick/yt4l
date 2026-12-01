@@ -48,7 +48,7 @@ def failure(stderr, url):
         return "Video source refused the request"
     if any(phrase in stderr for phrase in (b"Video unavailable", b"Private video", b"has been removed", b"HTTP Error 404")):
         return "Video is unavailable"
-    return "Video could not be downloaded within the pilot limits"
+    return "Video could not be downloaded within yt4l's limits"
 
 
 def check(info):
@@ -58,7 +58,7 @@ def check(info):
         raise Rejected("Video is a live stream")
     duration = info.get("duration")
     if not isinstance(duration, (int, float)):
-        raise Rejected("Video could not be downloaded within the pilot limits")
+        raise Rejected("Video could not be downloaded within yt4l's limits")
     if duration > 1800:
         raise Rejected("Video is longer than 30 minutes")
     if info.get("availability") in ("needs_auth", "premium_only", "subscriber_only"):
@@ -68,7 +68,7 @@ def check(info):
         raise Rejected("Video is DRM-protected")
     if not all(item.get("format_id") for item in formats):
         # No 720p H.264 MP4 (the check tolerates this so it can report the reasons above first).
-        raise Rejected("Video could not be downloaded within the pilot limits")
+        raise Rejected("Video could not be downloaded within yt4l's limits")
     sizes = [item.get("filesize") or item.get("filesize_approx") for item in formats]
     if all(sizes) and sum(sizes) > LIMIT:
         raise Rejected("Video is larger than 500 MiB")
@@ -274,12 +274,12 @@ class Handler(BaseHTTPRequestHandler):
                 path = os.path.join(directory, "video.mp4")
                 size = os.path.getsize(path)
                 if size == 0 or size > LIMIT:
-                    raise Rejected("Video could not be downloaded within the pilot limits")
+                    raise Rejected("Video could not be downloaded within yt4l's limits")
             except (subprocess.SubprocessError, OSError, ValueError, Rejected) as error:
                 state["progress"] = {}
                 print(f"{job} failed after {time.monotonic() - started:.1f}s", flush=True)
                 # The Worker matches these phrases to explain why it can't save the video.
-                self.send_error(422, str(error) if isinstance(error, Rejected) else "Video could not be downloaded within the pilot limits")
+                self.send_error(422, str(error) if isinstance(error, Rejected) else "Video could not be downloaded within yt4l's limits")
                 return
             self.send_response(200)
             self.send_header("Content-Type", "video/mp4")
