@@ -291,7 +291,7 @@ users; failures report a generic or specific (DRM, restricted) message.
 1. Prove fresh downloads from Cloudflare's network on the current build, for YouTube and unlisted
    Vimeo links.
 2. Prove SCIM and the groups claim against a real Entra tenant.
-3. App-style UI: a sidebar shell, top bar and dense tables, in place of the current page layout.
+3. A yt4l logo, replacing the placeholder tile in the sidebar and the server-rendered pages.
 4. Operator basics: failed and stuck jobs for admins, queue cancellation, forced slot release,
    and an alert when admission stalls.
 5. Retention and audit: per-school retention for unused videos, and an audit log of preparations,
@@ -312,5 +312,3 @@ at your option.
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
 the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any
 additional terms or conditions.
-
-The `designing-rams-braun` agent skill in `.agents/skills/` keeps its own MIT licence.

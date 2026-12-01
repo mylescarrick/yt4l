@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Notice } from "@/components/dashboard"
 import {
   VideoPlayer,
   VideoPlayerContent,
@@ -61,23 +62,17 @@ export function Playback({
         if (!open) onClose()
       }}
     >
-      <DialogContent className="sm:max-w-4xl p-5 sm:p-7 max-h-[92dvh] overflow-y-auto">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl sm:p-6">
         <DialogHeader className="pr-6">
-          <DialogTitle className="keep-case text-2xl leading-snug">
-            {video?.title ?? "Classroom playback"}
-          </DialogTitle>
+          <DialogTitle className="leading-snug">{video?.title ?? "Classroom playback"}</DialogTitle>
           <DialogDescription>
             {video?.creator ?? (error ? "Video unavailable" : "Loading your private video…")}
           </DialogDescription>
         </DialogHeader>
-        {notice && (
-          <p role="status" className="text-sm text-primary">
-            {notice}
-          </p>
-        )}
+        {notice && <Notice>{notice}</Notice>}
         {video ? (
           <VideoPlayer
-            className="w-full overflow-hidden rounded-xl bg-black"
+            className="w-full overflow-hidden rounded-xl border bg-black"
             onError={() =>
               setError("Playback failed. Reload the page to check your session, then try again.")
             }
@@ -113,15 +108,16 @@ export function Playback({
             value={link}
             readOnly
             onFocus={(event) => event.target.select()}
-            className="h-10"
+            className="font-mono text-xs"
           />
-          <Button onClick={copyLink} variant="outline" className="h-10 shrink-0">
-            {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy link"}
+          <Button onClick={copyLink} variant="outline" className="shrink-0">
+            {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
+            {copied ? "Copied" : "Copy link"}
           </Button>
         </div>
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <ShieldCheck className="size-4" /> This link still requires school access. It does not
-          make the video public.
+          <ShieldCheck className="size-4 shrink-0" /> This link still requires school access. It
+          does not make the video public.
         </p>
       </DialogContent>
     </Dialog>

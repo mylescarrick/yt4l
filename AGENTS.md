@@ -12,7 +12,8 @@ names, or `void.lock.json`. Deployments keep those in their own private reposito
 
 - Bun owns packages/scripts; Node version is in `.node-version`. Use `bun install --frozen-lockfile`.
 - Load the Void skill and read installed `node_modules/void/docs/` before changing framework configuration.
-- Load the `designing-rams-braun` skill before changing UI; it is the source of yt4l's design rules.
+- Load the `designing-yt4l-ui` skill before changing UI; it is the source of yt4l's design rules,
+  shared with Portona. Server-rendered pages in `src/schools.ts` repeat its tokens inline.
 - Run `bun run lint`, `bun run fmt:check`, `bun run check`, `bun run test`.
   `bun run test` builds first and runs Vitest/workerd. Do not use `bun test`.
 - Oxfmt uses `semi: false`. Use `bun run fmt`; do not introduce another formatter.
@@ -28,7 +29,8 @@ names, or `void.lock.json`. Deployments keep those in their own private reposito
 
 ## Ownership and contracts
 
-- `src/app.tsx`, `src/components/`: React library UI, shadcn Base UI and Kibo player.
+- `src/app.tsx`, `src/components/`: React app shell (sidebar views: library, playlists, school
+  settings), shadcn `base-nova` (Base UI), shared dashboard pieces in `components/dashboard.tsx`, Kibo player.
 - `middleware/01.app.ts`: Void request adapter. All app/API/media requests reach `src/index.ts`.
 - `src/index.ts`: production JWT checks, catalog, ranges, job submission, Workflow and Container classes.
 - `container/server.py`: bounded yt-dlp subprocess and streaming MP4/metadata response.

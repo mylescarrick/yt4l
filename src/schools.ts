@@ -71,36 +71,51 @@ export const escape = (text: string) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   )
-const styles = `body{margin:0;background:#f2efe9;color:#221f1a;font:15px/1.5 Helvetica,Arial,sans-serif;letter-spacing:.01em}
-main{max-width:560px;margin:0 auto;padding:48px 24px}.mark{font-size:32px;font-weight:500;letter-spacing:-.055em;margin:0}
-.cap{margin:6px 0 40px;font-size:13px;color:#67655f}h1,button,label,.button{text-transform:lowercase}
-h1{font-size:24px;font-weight:500;margin:0 0 8px}p{color:#67655f;margin:0 0 16px}
-label{display:block;font-size:13px;color:#67655f;margin:16px 0 4px}input{box-sizing:border-box;width:100%;height:44px;padding:0 12px;border:1px solid #86837c;border-radius:4px;background:#e9e5dc;font:inherit}
-button,.button{display:inline-block;margin-top:24px;padding:11px 16px;border:0;border-radius:4px;background:#221f1a;color:#f2efe9;font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
-.alert{border:1px solid #c0282066;border-radius:4px;padding:12px 16px;margin:0 0 16px;color:#221f1a}code{font-size:13px}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:13px}dt{color:#67655f}dd{margin:0;overflow-wrap:anywhere}
-h2{font-size:15px;font-weight:500;text-transform:lowercase;margin:48px 0 0}summary{font-size:13px;cursor:pointer;margin-top:12px}
-.rows{list-style:none;margin:0;padding:0}.rows>li{border-top:1px solid #86837c;padding:20px 0}.rows .name{color:#221f1a;font-weight:500;margin:0}
-.meta{font-size:13px}.secret{border:1px solid #86837c;border-radius:4px;padding:12px 16px;overflow-wrap:anywhere;color:#221f1a}
-:focus-visible{outline:2px solid #221f1a;outline-offset:3px}`
-// Server-rendered page in yt4l's style; the caption names the school (or the platform).
+// The same tokens as src/styles.css and .agents/skills/designing-yt4l-ui. Signed-out requests can't
+// fetch app assets, so these pages use a locally installed Geist or the system UI font.
+const styles = `*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f6f5f2;color:#221f1a;font:14px/1.5 "Geist Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:480px;margin:0 auto;padding:48px 16px}main.wide{max-width:960px}
+.brand{display:flex;align-items:center;gap:8px;margin:0 0 20px 4px;font-weight:500}.tile{width:28px;height:28px;border-radius:8px;background:#cc461a}
+.cap{color:#67655f;font-weight:400}.cap::before{content:"/";margin-right:8px;color:#67655f}
+.card{background:#fefefd;border:1px solid #e3e1dc;border-radius:14px;padding:24px;margin-bottom:16px;overflow:hidden}
+.card.flush{padding:0}.card.flush>.head{padding:16px 20px}
+h1{font-size:20px;font-weight:500;margin:0 0 4px}h2{font-size:14px;font-weight:500;margin:0}p{color:#67655f;margin:0 0 16px}
+label{display:block;font-size:14px;font-weight:500;margin:16px 0 6px}
+input{width:100%;height:36px;padding:0 10px;border:1px solid #d6d3cc;border-radius:10px;background:transparent;color:inherit;font:inherit}
+button,.button{display:inline-flex;align-items:center;justify-content:center;height:32px;margin-top:20px;padding:0 12px;border:1px solid transparent;border-radius:10px;background:#cc461a;color:#fff;font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
+.outline{background:#fcfbf9;color:#221f1a;border-color:#e3e1dc;box-shadow:0 1px 2px rgb(0 0 0/5%)}
+.alert{display:flex;gap:8px;border:1px solid #e3e1dc;border-radius:10px;background:#f1f0ec66;padding:8px 12px;margin:0 0 16px;color:#221f1a}.alert::before{content:"";flex:none;width:6px;height:6px;margin-top:8px;border-radius:50%;background:#c02820}
+code,.mono{font-family:"Geist Mono Variable",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 8px}dt{color:#67655f}dd{margin:0;overflow-wrap:anywhere}
+summary{cursor:pointer;color:#221f1a;font-weight:500;margin-top:12px}
+table{width:100%;border-collapse:collapse}th{height:36px;padding:0 12px;text-align:left;background:#f1f0ec66;border-block:1px solid #e3e1dc;font:400 11px "Geist Mono Variable",ui-monospace,monospace;letter-spacing:.025em;text-transform:uppercase;color:#67655f}
+th:first-child,td:first-child{padding-left:20px}th:last-child,td:last-child{padding-right:20px}td{padding:12px;border-bottom:1px solid #e3e1dc;vertical-align:top;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}
+.name{color:#221f1a;font-weight:500;margin:0}.meta{font-size:13px;color:#67655f;margin:0}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#f1f0ec;padding:2px 8px;font-size:12px;white-space:nowrap}.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dot,#67655f)}
+.ok{--dot:#3d7a4f}.warn{--dot:#cc461a}.info{--dot:#36679a}.bad{--dot:#c02820}
+.secret{border:1px solid #e3e1dc;border-radius:10px;background:#f1f0ec66;padding:10px 12px;overflow-wrap:anywhere;color:#221f1a}
+.foot{margin-top:20px;font-size:13px}:focus-visible{outline:2px solid #86837c80;outline-offset:2px}
+.show-sm{display:none}@media (max-width:640px){.hide-sm{display:none}dl.show-sm{display:grid;margin:12px 0 0;font-size:13px}.pill{white-space:normal}}`
+// Server-rendered page in yt4l's style; the caption names the school (or the platform). Logo tile
+// is a placeholder until yt4l has a logo.
 export function layout(
   caption: string,
   body: string,
   status = 200,
   headers: Record<string, string> = {},
+  wide = false,
 ) {
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>yt4l · ${escape(caption)}</title><style>${styles}</style></head><body><main><p class="mark">yt4l</p><p class="cap">${escape(caption.toLowerCase())}</p>${body}</main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6f5f2"><title>yt4l · ${escape(caption)}</title><style>${styles}</style></head><body><main${wide ? ' class="wide"' : ""}><p class="brand"><span class="tile" aria-hidden="true"></span>yt4l<span class="cap">${escape(caption)}</span></p>${body}</main></body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
   )
 }
 const page = (school: School, body: string, status = 200, headers: Record<string, string> = {}) =>
-  layout(school.name, body, status, headers)
+  layout(school.name, `<div class="card">${body}</div>`, status, headers)
 const problem = (school: School, title: string, detail: string, status = 400) =>
   page(
     school,
-    `<h1>${escape(title)}</h1><div class="alert" role="alert">${escape(detail)}</div><a class="button" href="/sign-in">back to sign in</a>`,
+    `<h1>${escape(title)}</h1><div class="alert" role="alert">${escape(detail)}</div><a class="button outline" href="/sign-in">Back to sign in</a>`,
     status,
   )
 
@@ -300,7 +315,7 @@ async function callback(request: Request, env: Env, school: School, url: URL) {
     return response
   }
   if (!flow || flow.expires < Date.now() || url.searchParams.get("state") !== flow.state)
-    return fail("sign-in expired", "That sign-in took too long or was already used. Try again.")
+    return fail("Sign-in expired", "That sign-in took too long or was already used. Try again.")
   // Only the grant itself is stored; a fresh sign-in then requests the granted permission.
   if (flow.consent) {
     if (
@@ -308,7 +323,7 @@ async function callback(request: Request, env: Env, school: School, url: URL) {
       url.searchParams.get("tenant")?.toLowerCase() !== school.tenantId.toLowerCase()
     )
       return fail(
-        "microsoft didn't grant access",
+        "Microsoft didn't grant access",
         entraError({ error_description: url.searchParams.get("error_description") ?? "" }),
       )
     await env.DB.prepare("UPDATE schools SET graphConsent = 1 WHERE id = ?").bind(school.id).run()
@@ -319,7 +334,7 @@ async function callback(request: Request, env: Env, school: School, url: URL) {
   }
   if (url.searchParams.get("error"))
     return fail(
-      "microsoft didn't sign you in",
+      "Microsoft didn't sign you in",
       entraError({ error_description: url.searchParams.get("error_description") ?? "" }),
     )
   const secret = await currentSecret(env, school.id)
@@ -335,7 +350,7 @@ async function callback(request: Request, env: Env, school: School, url: URL) {
     scope: scope(school),
   })
   if (!ok || typeof data.id_token !== "string")
-    return fail("microsoft didn't sign you in", entraError(data))
+    return fail("Microsoft didn't sign you in", entraError(data))
   const issuer = `${login(school.tenantId)}/v2.0`
   let keys = keySets.get(school.tenantId)
   if (!keys) {
@@ -347,23 +362,23 @@ async function callback(request: Request, env: Env, school: School, url: URL) {
     claims = (await jwtVerify(data.id_token, keys, { issuer, audience: school.clientId })).payload
   } catch {
     return fail(
-      "sign-in couldn't be verified",
+      "Sign-in couldn't be verified",
       `Microsoft's answer didn't check out for ${school.name}. Try again.`,
     )
   }
   const oid = claims.oid
   if (claims.tid !== school.tenantId || claims.nonce !== flow.nonce || typeof oid !== "string")
     return fail(
-      "that account belongs to another organisation",
+      "That account belongs to another organisation",
       `Sign in with your ${school.name} staff account.`,
     )
-  if (!guid.test(oid)) return fail("sign-in failed", "Microsoft didn't send an account ID.")
+  if (!guid.test(oid)) return fail("Sign-in failed", "Microsoft didn't send an account ID.")
   const known = await env.DB.prepare("SELECT active FROM users WHERE id = ?")
     .bind(`entra:${school.id}:${oid.toLowerCase()}`)
     .first<{ active: number }>()
   if (known && !known.active)
     return fail(
-      "your yt4l account is turned off",
+      "Your yt4l account is turned off",
       `${school.name}'s IT team turned off your account through provisioning.`,
     )
   const email = String(claims.email || claims.preferred_username || "")
@@ -442,7 +457,7 @@ async function setup(request: Request, env: Env, school: School, url: URL) {
   if (!link)
     return problem(
       school,
-      "this setup link doesn't work",
+      "This setup link doesn't work",
       "It has expired or was already used. Ask yt4l for a new one.",
       404,
     )
@@ -456,7 +471,7 @@ async function setup(request: Request, env: Env, school: School, url: URL) {
     const next = await authorize(env, school, url.origin, hash)
     return page(
       school,
-      `<h1>finish setting up yt4l</h1><p>The app registration <code>${escape(school.clientId)}</code> is saved. Sign in with your own staff account to finish; you become ${escape(school.name)}'s first yt4l administrator.</p><a class="button" href="${escape(next.url)}">continue with microsoft</a><p style="margin-top:24px;font-size:13px">To use a different app or secret, <a href="/setup?token=${escape(token)}&amp;replace=1">enter them again</a>.</p>`,
+      `<h1>Finish setting up yt4l</h1><p>The app registration <code>${escape(school.clientId)}</code> is saved. Sign in with your own staff account to finish; you become ${escape(school.name)}'s first yt4l administrator.</p><a class="button" href="${escape(next.url)}">Continue with Microsoft</a><p class="foot">To use a different app or secret, <a href="/setup?token=${escape(token)}&amp;replace=1">enter them again</a>.</p>`,
       200,
       { "Set-Cookie": next.cookie },
     )
@@ -493,7 +508,7 @@ async function setup(request: Request, env: Env, school: School, url: URL) {
       // A link, not a redirect: CSP form-action would block a POST redirecting to Microsoft.
       return page(
         school,
-        `<h1>saved. now sign in to finish</h1><p>Microsoft accepted the client ID and secret. Sign in once with your own staff account. yt4l checks the groups claim arrives and makes you ${escape(school.name)}'s first yt4l administrator.</p><a class="button" href="${escape(next.url)}">continue with microsoft</a>`,
+        `<h1>Saved. Now sign in to finish</h1><p>Microsoft accepted the client ID and secret. Sign in once with your own staff account. yt4l checks the groups claim arrives and makes you ${escape(school.name)}'s first yt4l administrator.</p><a class="button" href="${escape(next.url)}">Continue with Microsoft</a>`,
         200,
         { "Set-Cookie": next.cookie },
       )
@@ -501,14 +516,14 @@ async function setup(request: Request, env: Env, school: School, url: URL) {
   }
   return page(
     school,
-    `<h1>connect your yt4l app</h1><p>Follow the IT onboarding guide in the Microsoft Entra admin center, then enter what the yt4l app registration gave you. Only accounts from your tenant can sign in at this address.</p>
+    `<h1>Connect your yt4l app</h1><p>Follow the IT onboarding guide in the Microsoft Entra admin center, then enter what the yt4l app registration gave you. Only accounts from your tenant can sign in at this address.</p>
 ${error ? `<div class="alert" role="alert">${escape(error)}</div>` : ""}
 <dl><dt>Tenant ID</dt><dd><code>${escape(school.tenantId)}</code></dd><dt>Redirect URI</dt><dd><code>${escape(url.origin)}/auth/callback</code></dd><dt>Setup link for</dt><dd>${escape(link.email)}</dd></dl>
 <form method="post" action="/setup"><input type="hidden" name="token" value="${escape(token)}">
-<label for="clientId">application (client) id</label><input id="clientId" name="clientId" required autocomplete="off" value="${escape(values.clientId)}">
-<label for="secret">client secret value</label><input id="secret" name="secret" type="password" required autocomplete="off" placeholder="Paste the Value, not the Secret ID">
-<label for="expiresAt">secret expires (optional)</label><input id="expiresAt" name="expiresAt" type="date" value="${escape(values.expiresAt)}">
-<button type="submit">check and save</button></form>`,
+<label for="clientId">Application (client) ID</label><input id="clientId" name="clientId" required autocomplete="off" value="${escape(values.clientId)}">
+<label for="secret">Client secret value</label><input id="secret" name="secret" type="password" required autocomplete="off" placeholder="Paste the Value, not the Secret ID">
+<label for="expiresAt">Secret expires (optional)</label><input id="expiresAt" name="expiresAt" type="date" value="${escape(values.expiresAt)}">
+<button type="submit">Check and save</button></form>`,
     error ? 400 : 200,
   )
 }
@@ -554,8 +569,8 @@ export async function schoolRequest(
       response: page(
         school,
         ready
-          ? `<h1>sign in</h1><p>Use your ${escape(school.name)} staff Microsoft account. yt4l never sees your password.</p><a class="button" href="/auth/start">continue with microsoft</a><p style="margin-top:24px;font-size:13px">Only staff your school assigned to yt4l can sign in.</p>`
-          : `<h1>sign in</h1><div class="alert" role="alert">${escape(school.name)} hasn't finished setting up yt4l. Your IT team needs to complete the setup link.</div>`,
+          ? `<h1>Sign in</h1><p>Use your ${escape(school.name)} staff Microsoft account. yt4l never sees your password.</p><a class="button" href="/auth/start">Continue with Microsoft</a><p class="foot">Only staff your school assigned to yt4l can sign in.</p>`
+          : `<h1>Sign in</h1><div class="alert" role="alert">${escape(school.name)} hasn't finished setting up yt4l. Your IT team needs to complete the setup link.</div>`,
       ),
     }
   }
