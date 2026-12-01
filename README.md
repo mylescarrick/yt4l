@@ -25,7 +25,8 @@ DRM-protected videos or playlist imports.
   `player.vimeo.com/video/<id>?h=<hash>`, the only form yt-dlp downloads without a Vimeo login.
   Only admins see the hash in library and playlist responses, and the source Agent does not send
   its name to live-status clients. DRM-protected and owner-restricted (embed-only or login-only)
-  videos fail with a specific message. Vimeo's HLS audio reports an unknown codec, so the
+  videos fail with a specific message; a Vimeo link that answers 401 without its hash asks for the
+  full share link. Vimeo's HLS audio reports an unknown codec, so the
   downloader also accepts MP4 audio.
 - Maximum 30 minutes, 720p H.264 MP4, 500 MiB final output, 20-minute downloader timeout.
 - No playlist imports, live streams, personal cookies, restricted videos or automatic retries.
@@ -265,16 +266,30 @@ response stream are idle and revoke the token. A 20-minute subprocess timeout ki
 group; socket writes have a 60-second inactivity timeout. Unknown failures keep the reservation
 and retry reconciliation rather than risk overlapping work.
 
-Agents publish queued, starting, downloading, saving, ready and error states. Job links resolve
+Each admitted job first checks its link inside its slot: one yt-dlp metadata extraction, with no
+media, rejects unavailable, private, owner-restricted, DRM-protected, live and over-30-minute
+videos within seconds. The download then reuses that metadata (`--load-info-json`), so the source
+sees one extraction per job. The check runs in the slot, not before admission, because only the
+container may contact YouTube or Vimeo, and a metadata check outside the queue would be an extra
+extraction per submission, even for jobs refused at the limit.
+
+Agents publish queued, starting, checking, downloading, saving, ready and error states. While a
+slot works, the source Agent polls the downloader's `/progress` every two seconds, fenced by the
+slot's job token, and publishes bytes, total, speed and ETA in its state. The downloader logs each
+job's phase durations (check, download, merge, send) without its link or title. `GET /api/jobs`
+lists the signed-in staff member's own outstanding jobs; the library shows each with its own live
+connection and keeps finished or failed ones in that browser until dismissed. Job links resolve
 through small private `jobs/<id>` R2 records; browsers take one HTTP snapshot, then receive
-WebSocket updates. The live endpoint checks authentication and same-origin upgrades, connections
+WebSocket updates. A dropped connection shows as reconnecting; the page reports an error only
+when the server refuses the status check or three checks in a row fail. The live endpoint checks authentication and same-origin upgrades, connections
 are read-only, and no preparation or deletion method is client-callable. A durable 30-second Agent
 check catches terminations that bypass callbacks. `FixedLengthStream` gives R2 the known stream
 length that Durable Object RPC loses.
 
 Downloads use temporary disk. An interrupted attempt may fail and need resubmission; a completed
 R2 upload survives and is reused if the Workflow step replays. Diagnostic output is not sent to
-users; failures report a generic or specific (DRM, restricted) message.
+users; failures report a generic or specific message (DRM, restricted, needs its share link,
+unavailable, live, too long, too large).
 
 ## Limitations
 

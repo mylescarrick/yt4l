@@ -29,6 +29,29 @@ beforeAll(async () => {
     for await (const chunk of request) input += chunk
     const { slot, job } = JSON.parse(input)
     const current = slots.get(slot)
+    if (request.url === "/progress") {
+      if (!current || current.job !== job) {
+        response.writeHead(409)
+        response.end()
+        return
+      }
+      response.writeHead(200, { "Content-Type": "application/json" })
+      response.end(
+        JSON.stringify(
+          current.busy
+            ? {
+                stage: "downloading",
+                title: "Test video",
+                bytes: 25,
+                total: 100,
+                speed: 5,
+                eta: 15,
+              }
+            : {},
+        ),
+      )
+      return
+    }
     if (request.url === "/claim") {
       await claimGate
       if (current?.job !== job) {
@@ -227,14 +250,21 @@ it("pushes shared progress, rejects client mutations, and resynchronizes after r
   const { id } = await prepare("https://youtu.be/LiveTest_12")
   const first = await watch(id)
   const second = await watch(id)
+  // The Workflow reports the check; the Agent then follows the slot's real bytes.
   await vi.waitFor(
     () =>
       expect(second.frames).toContainEqual({
         type: "cf_agent_state",
-        state: { job: { id, started: true, managed: true }, status: "downloading" },
+        state: {
+          job: { id, started: true, managed: true, since: expect.any(Number) },
+          status: "downloading",
+          title: "Test video",
+          progress: { bytes: 25, total: 100, speed: 5, eta: 15 },
+        },
       }),
     { timeout: 15_000 },
   )
+  expect(second.frames.some((frame) => frame.state?.status === "checking")).toBe(true)
   first.socket.send(
     JSON.stringify({ type: "cf_agent_state", state: { job: null, status: "complete" } }),
   )
@@ -258,6 +288,9 @@ it("pushes shared progress, rejects client mutations, and resynchronizes after r
       expect(client.frames.some((frame) => frame.state?.status === "complete")).toBe(true),
     )
     expect(client.frames.some((frame) => frame.state?.status === "uploading")).toBe(true)
+    // A finished job keeps its title but no stale progress.
+    expect(client.frames.at(-1)?.state).toMatchObject({ title: "Test video" })
+    expect(client.frames.at(-1)?.state?.progress).toBeUndefined()
   }
   first.socket.close()
   const reconnected = await watch(id)
@@ -550,7 +583,25 @@ it("bounds admission, retains busy terminated slots across restart, then drains 
     expect(response.status).toBe(202)
     jobs.push((await response.json()) as Preparation)
   }
-  expect((await submit(3)).status).toBe(429)
+  const refused = await submit(3)
+  expect(refused.status).toBe(429)
+  expect(await refused.json()).toMatchObject({
+    limit: "staff",
+    error: expect.stringContaining("3"),
+  })
+  // Each staff member lists only their own outstanding jobs, oldest first, with their links.
+  const listed = async (staff: string) =>
+    (await (
+      await runtime.dispatchFetch("https://test/api/jobs", { headers: { "Test-Staff": staff } })
+    ).json()) as { jobs: { id: string; link: string }[]; limit: number }
+  expect(await listed("queue@example.test")).toEqual({
+    jobs: jobs.map((job, n) => ({
+      id: job.id,
+      link: `https://www.youtube.com/watch?v=Queue${String(n).padStart(6, "0")}`,
+    })),
+    limit: 3,
+  })
+  expect((await listed("other@example.test")).jobs).toEqual([])
   expect(await (await submit(0)).json()).toMatchObject({ id: jobs[0].id, reused: true })
   await vi.waitFor(
     () =>
@@ -565,7 +616,9 @@ it("bounds admission, retains busy terminated slots across restart, then drains 
     expect(response.status).toBe(202)
     jobs.push((await response.json()) as Preparation)
   }
-  expect((await submit(20, "another@example.test")).status).toBe(429)
+  const full = await submit(20, "another@example.test")
+  expect(full.status).toBe(429)
+  expect(await full.json()).toMatchObject({ limit: "all" })
   const { INGEST } = await runtime.getBindings<{ INGEST: Workflow }>()
   await (await INGEST.get(jobs[0].id)).terminate()
   await runtime.dispatchFetch("https://test/test/restart-admission")

@@ -19,6 +19,8 @@ interface Job {
 interface AdmissionState {
   jobs: Job[]
 }
+// Which bound refused a submission.
+export type Limit = "staff" | "school" | "all"
 
 export function admission(env: Env) {
   return getAgentByName<Cloudflare.Env & Env, AdmissionAgent>(env.ADMISSION, "school")
@@ -51,25 +53,33 @@ export class AdmissionAgent extends Agent<Cloudflare.Env & Env, AdmissionState> 
     await this.scheduleEvery(5, "pump")
   }
 
-  async enqueue(id: string, source: string, user: string): Promise<boolean> {
+  // Returns the bound that refused the job, or null once it is queued.
+  async enqueue(id: string, source: string, user: string): Promise<Limit | null> {
     // Install the wakeup BEFORE accepting work, so a crash cannot strand the backlog.
     await this.scheduleEvery(5, "pump")
-    if (this.state.jobs.some((job) => job.id === id)) return true
+    if (this.state.jobs.some((job) => job.id === id)) return null
     const school = sourceScope(source).school
+    if (this.state.jobs.filter((job) => job.user === user).length >= MAX_STAFF_JOBS) return "staff"
     if (
-      this.state.jobs.length >= MAX_JOBS ||
-      this.state.jobs.filter((job) => job.user === user).length >= MAX_STAFF_JOBS ||
-      (school &&
-        this.state.jobs.filter((job) => sourceScope(job.source).school === school).length >=
-          MAX_SCHOOL_JOBS)
+      school &&
+      this.state.jobs.filter((job) => sourceScope(job.source).school === school).length >=
+        MAX_SCHOOL_JOBS
     )
-      return false
+      return "school"
+    if (this.state.jobs.length >= MAX_JOBS) return "all"
     this.setState({ jobs: [...this.state.jobs, { id, source, user, slot: null, started: false }] })
-    return true
+    return null
   }
 
   async contains(id: string) {
     return this.state.jobs.some((job) => job.id === id)
+  }
+
+  // A staff member's own outstanding jobs, oldest first, with their source Agents' names.
+  async owned(user: string) {
+    return this.state.jobs
+      .filter((job) => job.user === user)
+      .map(({ id, source }) => ({ id, source }))
   }
 
   pump(): Promise<void> {
@@ -85,7 +95,7 @@ export class AdmissionAgent extends Agent<Cloudflare.Env & Env, AdmissionState> 
       this.env.SOURCES,
       job.source,
     )
-    await source.report(job.id, status)
+    await source.report(job.id, status, undefined, job.slot ?? undefined)
   }
 
   private async dispatch() {
